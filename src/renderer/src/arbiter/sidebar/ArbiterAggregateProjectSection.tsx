@@ -8,22 +8,16 @@ import {
   Settings,
   Terminal
 } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import WorktreeCardAgents from '@/components/sidebar/workspace-card/activity/WorktreeCardAgents'
 import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import { openHeaderCreateComposer } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import { getWorktreeOptionId } from '@/components/sidebar/worktree-list/rows/option-dom'
 import { Button } from '@/components/ui/button'
-import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
-import { useRequiredField } from '@/components/ui/field-error'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -34,6 +28,7 @@ import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { ArbiterProjectSettingsDialog } from '../dialogs/ArbiterProjectSettingsDialog'
 import { ArbiterRepoPickerDialog } from '../dialogs/ArbiterRepoPickerDialog'
+import { ArbiterVirtualWorkspaceDialog } from '../dialogs/ArbiterVirtualWorkspaceDialog'
 import {
   arbiterWorkspaceClient,
   emitArbiterWorkspacesChanged
@@ -105,10 +100,16 @@ export function ArbiterAggregateProjectSection({
     })
   }
 
-  const [dialog, setDialog] = useState<'settings' | 'physical' | null>(null)
+  const [dialog, setDialog] = useState<'virtual' | 'physical' | 'settings' | null>(null)
   const close = (): void => setDialog(null)
   const actions = project
     ? [
+        {
+          label: t('arbiter.project.newVirtual', 'New virtual space'),
+          icon: Layers,
+          open: () => setDialog('virtual'),
+          disabled: refreshing
+        },
         {
           label: t('arbiter.project.newPhysical', 'New physical workspace'),
           icon: FolderPlus,
@@ -154,7 +155,6 @@ export function ArbiterAggregateProjectSection({
             </span>
           )}
         </Button>
-        {project && <VirtualWorkspaceCreator project={project} executionHostId={executionHostId} />}
         {actions.map(({ label, open, icon: Icon, disabled }) => (
           <Tooltip key={label}>
             <TooltipTrigger asChild>
@@ -228,6 +228,14 @@ export function ArbiterAggregateProjectSection({
             </div>
           )
         })}
+      {project && dialog === 'virtual' && (
+        <ArbiterVirtualWorkspaceDialog
+          executionHostId={executionHostId}
+          repo={repo}
+          project={project}
+          onClose={close}
+        />
+      )}
       {project && dialog === 'settings' && (
         <ArbiterProjectSettingsDialog
           project={project}
@@ -283,86 +291,5 @@ function WorkspaceActivity({
       })}
       <WorktreeCardAgents worktreeId={worktree.id} executionHostId={executionHostId} />
     </div>
-  )
-}
-
-function VirtualWorkspaceCreator({
-  project,
-  executionHostId
-}: {
-  project: ArbiterAggregateProject
-  executionHostId: ExecutionHostId
-}): React.JSX.Element {
-  const t = useTranslate()
-  const newVirtual = t('arbiter.project.newVirtual', 'New virtual space')
-  const id = useId()
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
-  const [creating, setCreating] = useState(false)
-  const field = useRequiredField(name)
-  async function create(): Promise<void> {
-    if (!field.validate()) {
-      return
-    }
-    return runProjectAction(setCreating, async () => {
-      const { repoId } = project
-      const { worktree } = await arbiterWorkspaceClient.createVirtualWorkspace({
-        executionHostId,
-        repoId,
-        name: name.trim()
-      })
-      emitArbiterWorkspacesChanged({ executionHostId, repoId, worktreeId: worktree.id })
-      setOpen(false)
-      setName('')
-      await appStoreActions.fetchWorktrees(repoId, { executionHostId, forceFresh: true })
-      await activateWorktreeFromSidebar(worktree.id, executionHostId)
-    })
-  }
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              variant="ghost-inset"
-              size="icon-xs"
-              aria-label={newVirtual}
-              disabled={creating}
-            >
-              <Layers />
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {newVirtual}
-        </TooltipContent>
-      </Tooltip>
-      <PopoverContent align="start">
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void create()
-          }}
-        >
-          <Label htmlFor={id}>{newVirtual}</Label>
-          <Input
-            id={id}
-            value={name}
-            placeholder={t('arbiter.project.spaceName', 'Space name')}
-            disabled={creating}
-            onChange={(event) => setName(event.target.value)}
-            {...field.props}
-          />
-          {field.hint}
-          <div className="flex items-center justify-end gap-2">
-            {creating && <DelayedLoadingStatus label={t('arbiter.project.creating', 'Creating')} />}
-            <Button type="submit" size="sm" disabled={creating}>
-              {t('arbiter.project.create', 'Create')}
-            </Button>
-          </div>
-        </form>
-      </PopoverContent>
-    </Popover>
   )
 }

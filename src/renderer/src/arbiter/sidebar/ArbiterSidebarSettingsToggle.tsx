@@ -6,7 +6,10 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
+import {
+  arbiterWorkspaceClient,
+  emitArbiterWorkspacesChanged
+} from '../runtime/arbiter-workspace-client'
 import { useArbiterHostId, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
 
 export function ArbiterSidebarSettingsToggle(): React.JSX.Element {
@@ -26,19 +29,25 @@ export function ArbiterHostToggle({
   const snapshot = useArbiterWorkspaceStore(executionHostId)
   const [saving, setSaving] = useState(false)
   const disabled = saving || !snapshot
+  const enabled = snapshot?.featureFlags.sidebarEnabled ?? false
 
   function update(sidebarEnabled: boolean): void {
     setSaving(true)
     void arbiterWorkspaceClient
       .updateGlobalConfig({ executionHostId, sidebarEnabled })
+      .then(() => {
+        emitArbiterWorkspacesChanged({ executionHostId })
+      })
       .catch((error) => toast.error(String(error)))
       .finally(() => setSaving(false))
   }
 
   if (toolbar) {
     return (
-      <Button variant="ghost" size="xs" disabled={disabled} onClick={() => update(false)}>
-        {t('arbiter.sidebar.switchBack', 'Switch to native sidebar')}
+      <Button variant="ghost" size="xs" disabled={disabled} onClick={() => update(!enabled)}>
+        {enabled
+          ? t('arbiter.sidebar.switchBack', 'Switch to native sidebar')
+          : t('arbiter.sidebar.switchToArbiter', 'Switch to Arbiter sidebar')}
       </Button>
     )
   }
@@ -59,12 +68,7 @@ export function ArbiterHostToggle({
               )}
         </p>
       </div>
-      <Switch
-        id={id}
-        checked={snapshot?.featureFlags.sidebarEnabled ?? false}
-        disabled={disabled}
-        onCheckedChange={update}
-      />
+      <Switch id={id} checked={enabled} disabled={disabled} onCheckedChange={update} />
     </div>
   )
 }

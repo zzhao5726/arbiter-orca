@@ -14,7 +14,6 @@ import {
   type WorktreeListProps
 } from '@/components/sidebar/worktree-list/listing/WorktreeListGate'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ArbiterHostToggle } from './ArbiterSidebarSettingsToggle'
 import { ArbiterSidebarShell } from './ArbiterSidebarShell'
 import { ArbiterUnmountGuardDialogHost } from '../dialogs/ArbiterUnmountGuardDialog'
 import { useArbiterHostId, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
@@ -36,16 +35,14 @@ export function WorkspaceList({
   enabledHost: ExecutionHostId | null
   workspaceBoardAvailable: boolean
 }): React.JSX.Element {
-  const hostId = useArbiterHostId()
-  const snapshot = useArbiterWorkspaceStore(enabledHost ? null : hostId)
   if (enabledHost) {
     return (
       <WorktreeListShortcutKeyboard>
-        <ArbiterSidebarShell key={enabledHost} executionHostId={enabledHost} />
+        <ArbiterSidebarShell key={enabledHost} />
       </WorktreeListShortcutKeyboard>
     )
   }
-  const gate = (
+  return (
     <WorktreeListGate
       {...props}
       {...(workspaceBoardAvailable
@@ -57,17 +54,6 @@ export function WorkspaceList({
         : {})}
     />
   )
-  if (snapshot && !hostId.startsWith('ssh:')) {
-    return (
-      <>
-        <div className="flex shrink-0 items-center justify-end px-1 py-1">
-          <ArbiterHostToggle executionHostId={hostId} toolbar />
-        </div>
-        {gate}
-      </>
-    )
-  }
-  return gate
 }
 
 export function DialogHosts(): React.JSX.Element {

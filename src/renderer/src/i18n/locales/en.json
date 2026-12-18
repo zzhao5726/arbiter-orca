@@ -99,6 +99,8 @@
       "newPhysical": "New physical workspace",
       "refresh": "Refresh source repos and workspace containers",
       "settings": "Aggregate project settings",
+      "moreActions": "More project actions",
+      "remove": "Remove project",
       "newWorkspace": "New workspace",
       "newVirtual": "New virtual space",
       "newVirtualHint": "Create a virtual space under the aggregate root with its own terminals and agent sessions, without checking out subrepos.",

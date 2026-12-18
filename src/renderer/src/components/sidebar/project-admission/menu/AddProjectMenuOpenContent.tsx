@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, FolderTree, Globe, Plus, type LucideIcon } from 'lucide-react'
+import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
@@ -32,11 +32,6 @@ const ACTION_ITEMS: readonly {
     Icon: FolderOpen,
     label: (t) => t('auto.components.sidebar.AddProjectMenu.browseFolder', 'Browse folder…'),
     showShortcut: true
-  },
-  {
-    action: 'import-aggregate-root',
-    Icon: FolderTree,
-    label: () => '导入聚合根目录（多仓）'
   },
   {
     action: 'clone',

@@ -2,7 +2,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { resolveBranchName } from '../../shared/arbiter/branch-template'
 import type { ArbiterParams, ArbiterResults } from '../../shared/arbiter/ipc-contract'
-import type { ArbiterAggregateProject, MountedSubRepoMeta } from '../../shared/arbiter/types'
+import type {
+  ArbiterAggregateProject,
+  MountedSubRepoMeta,
+  WorkspaceBranchNamingOverride
+} from '../../shared/arbiter/types'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { isBranchNameValid } from '../../shared/git/branch-switch-target'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -23,7 +27,8 @@ export function planMembers(
     'selectedRelPaths' | 'includeSpecHub' | 'memberBaseBranches' | 'memberBranchOverrides'
   >,
   slug: string,
-  changeId?: string
+  changeId?: string,
+  branchNaming?: WorkspaceBranchNamingOverride
 ) {
   const selected = resolveSelectedRepos(project, params.selectedRelPaths, params.includeSpecHub)
   return selected.map((source) => {
@@ -31,7 +36,8 @@ export function planMembers(
     const lookup = (map?: Record<string, string>, key = relPath) =>
       map && Object.hasOwn(map, key) ? map[key] : undefined
     const branch =
-      lookup(params.memberBranchOverrides) ?? resolveBranchName(project, source, slug, changeId)
+      lookup(params.memberBranchOverrides) ??
+      resolveBranchName(project, source, slug, changeId, branchNaming)
     const override = lookup(params.memberBaseBranches)
     const configured = lookup(project.repoBaseBranches) ?? lookup(project.repoBaseBranches, name)
     const baseBranch = override ?? configured ?? defaultBranch
@@ -54,13 +60,9 @@ export async function previewBranchNames(
   project: ArbiterAggregateProject,
   params: ArbiterParams['previewBranchNames']
 ): Promise<ArbiterResults['previewBranchNames']> {
-  validateContainerName(params.containerName)
-  const plans = planMembers(
-    project,
-    params,
-    params.changeSlug || params.containerName,
-    params.changeId
-  )
+  const dirName = params.changeSlug?.trim() || params.containerName.trim()
+  validateContainerName(dirName)
+  const plans = planMembers(project, params, dirName, params.changeId, params.branchNaming)
   return { items: plans.map(({ item }) => item) }
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
+import { DEFAULT_BRANCH_TEMPLATE } from '../../../../shared/arbiter/branch-template'
 import { filterAndSortRepos } from '../../../../shared/arbiter/domain-group'
 import { branchConflicts } from '../../../../shared/arbiter/ipc-contract'
 import type {
@@ -33,6 +34,8 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { arbiterWorkspaceClient as client } from '../runtime/arbiter-workspace-client'
 import { useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
+import { ArbiterBranchPreviewList } from './ArbiterBranchPreviewList'
+import { ArbiterPhysicalCreationFields } from './ArbiterPhysicalCreationFields'
 import { selectedOverrides, useArbiterBranchPreview } from './use-arbiter-branch-preview'
 
 type Props = {
@@ -53,9 +56,13 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
   const attached = t('arbiter.picker.attached', 'Attached')
   const snapshot = useArbiterWorkspaceStore(executionHostId)
   const ext = worktree && snapshot?.workspaces[worktree.id]
+  const defaultCodeTemplate = project.branchNaming.codeRepoTemplate || DEFAULT_BRANCH_TEMPLATE
+  const defaultSpecTemplate = project.branchNaming.specHubTemplate || DEFAULT_BRANCH_TEMPLATE
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
   const [id, setId] = useState('')
+  const [codeTemplate, setCodeTemplate] = useState(defaultCodeTemplate)
+  const [specTemplate, setSpecTemplate] = useState(defaultSpecTemplate)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<DiscoveredSourceRepo[]>([])
   const [selectedHub, setSelectedHub] = useState<string>()
@@ -68,9 +75,21 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
   const requiredName = useRequiredField(name)
   const containerName = worktree
     ? (ext?.containerName ?? getRuntimePathBasename(worktree.taskFolderRoot ?? worktree.path))
-    : name
+    : slug.trim() || name.trim()
   const changeSlug = worktree ? ext?.changeSlug : slug.trim() || undefined
   const changeId = worktree ? ext?.changeId : id.trim() || undefined
+  const showSpecTemplate = project.specHub?.mode === 'branch_pr'
+  const codeTemplateTrimmed = codeTemplate.trim()
+  const specTemplateTrimmed = specTemplate.trim()
+  const creationBranchNaming =
+    !worktree && (codeTemplateTrimmed || (showSpecTemplate && specTemplateTrimmed))
+      ? {
+          ...(codeTemplateTrimmed ? { codeRepoTemplate: codeTemplateTrimmed } : {}),
+          ...(showSpecTemplate && specTemplateTrimmed
+            ? { specHubTemplate: specTemplateTrimmed }
+            : {})
+        }
+      : undefined
   const hub = project.specHub
   const hubPath = hub && comparablePath(hub.path)
   const members = worktree?.taskFolderMembers ?? []
@@ -126,7 +145,8 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
     changeSlug,
     changeId,
     selected,
-    includeSpecHub
+    includeSpecHub,
+    worktree ? ext?.branchNaming : creationBranchNaming
   )
   const blocked = busy || (count ? current?.items.length !== count : !!worktree)
 
@@ -166,9 +186,10 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
         const result = await client.createPhysicalWorkspace({
           ...selection,
           repoId: project.repoId,
-          name,
+          name: name.trim(),
           changeSlug,
-          changeId
+          changeId,
+          ...(creationBranchNaming ? { branchNaming: creationBranchNaming } : {})
         })
         for (const warning of result.warnings ?? []) {
           toast.warning(warning)
@@ -208,36 +229,22 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
         <form className="space-y-3" onSubmit={(event) => void submit(event)}>
           <fieldset className="min-w-0 space-y-3" disabled={busy}>
             {!worktree && (
-              <>
-                <Label className="flex-col items-start">
-                  {t('arbiter.picker.name', 'Container name')}
-                  <Input
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    placeholder={t('arbiter.picker.directory', 'Single directory name')}
-                    {...requiredName.props}
-                  />
-                </Label>
-                {requiredName.hint}
-                <div className="grid grid-cols-2 gap-2">
-                  <Label variant="dialog-field" className="flex-col items-start">
-                    {t('arbiter.picker.slug', 'Change slug')}
-                    <Input
-                      value={slug}
-                      onChange={(event) => setSlug(event.target.value)}
-                      placeholder={t('arbiter.picker.defaultName', 'Default: container name')}
-                    />
-                  </Label>
-                  <Label variant="dialog-field" className="flex-col items-start">
-                    {t('arbiter.picker.id', 'Change ID')}
-                    <Input
-                      value={id}
-                      onChange={(event) => setId(event.target.value)}
-                      placeholder={t('arbiter.picker.optional', 'Optional')}
-                    />
-                  </Label>
-                </div>
-              </>
+              <ArbiterPhysicalCreationFields
+                name={name}
+                onNameChange={setName}
+                requiredName={requiredName}
+                slug={slug}
+                onSlugChange={setSlug}
+                id={id}
+                onIdChange={setId}
+                codeTemplate={codeTemplate}
+                onCodeTemplateChange={setCodeTemplate}
+                codePlaceholder={defaultCodeTemplate}
+                showSpecTemplate={showSpecTemplate}
+                specTemplate={specTemplate}
+                onSpecTemplateChange={setSpecTemplate}
+                specPlaceholder={defaultSpecTemplate}
+              />
             )}
             {hub && (
               <Label variant="dialog" className="break-all">
@@ -332,60 +339,15 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
                 )}
               </DialogError>
             )}
-            {items.length > 0 && (
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'arbiter.picker.hint',
-                    'Target branch / base branch · Existing branches are reused. Clear a field to restore its preview value.'
-                  )}
-                </p>
-                <div className="scrollbar-sleek max-h-[25dvh] space-y-2 overflow-y-auto p-1">
-                  {items.map(({ relPath, branch, baseBranch, isSpecHub }, index) => {
-                    const repo = { path: relPath }
-                    const conflict = conflicts.get(relPath)
-                    const target = Object.hasOwn(branches, relPath) ? branches[relPath] : branch
-                    const occupied = conflict === (target.trim() || branch)
-                    return (
-                      <div key={relPath} className="space-y-1">
-                        <p className="font-mono text-xs break-all">
-                          {isSpecHub
-                            ? t('arbiter.picker.hubPath', 'Spec hub · {{path}}', repo)
-                            : relPath}
-                        </p>
-                        {occupied && (
-                          <DialogError>
-                            {t('arbiter.picker.occupied', 'In use: {{conflict}}', { conflict })}
-                          </DialogError>
-                        )}
-                        <div className="grid grid-cols-2 gap-2">
-                          <Input
-                            ref={index === 0 && occupied ? firstConflict : undefined}
-                            variant="code"
-                            aria-label={t('arbiter.picker.target', '{{path}} target branch', repo)}
-                            aria-invalid={occupied}
-                            value={target}
-                            placeholder={branch}
-                            onChange={(event) =>
-                              setBranches({ ...branches, [relPath]: event.target.value })
-                            }
-                          />
-                          <Input
-                            variant="code"
-                            aria-label={t('arbiter.picker.base', '{{path}} base branch', repo)}
-                            value={Object.hasOwn(bases, relPath) ? bases[relPath] : baseBranch}
-                            placeholder={baseBranch}
-                            onChange={(event) =>
-                              setBases({ ...bases, [relPath]: event.target.value })
-                            }
-                          />
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
+            <ArbiterBranchPreviewList
+              items={items}
+              branches={branches}
+              onBranchesChange={setBranches}
+              bases={bases}
+              onBasesChange={setBases}
+              conflicts={conflicts}
+              firstConflictRef={firstConflict}
+            />
           </fieldset>
           <DialogFooter start={status}>
             <DialogCancel variant="ghost">{t('arbiter.picker.cancel', 'Cancel')}</DialogCancel>

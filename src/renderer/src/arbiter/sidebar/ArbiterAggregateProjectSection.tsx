@@ -7,11 +7,13 @@ import { openHeaderCreateComposer } from '@/components/sidebar/worktree-list/row
 import { getWorktreeOptionId } from '@/components/sidebar/worktree-list/rows/option-dom'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { ArbiterAggregateProject, ExecutionHostId } from '../../../../shared/arbiter/types'
+import { hasNativeFileDragTypes } from '../../../../shared/file-import/native-file-drop'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -23,6 +25,7 @@ import {
   emitArbiterWorkspacesChanged
 } from '../runtime/arbiter-workspace-client'
 import { getArbiterSnapshot, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
+import { ARBITER_WORKSPACE_DRAG_TYPE, isDefaultArbiterWorkspaceRow } from './arbiter-workspace-drag'
 import { ArbiterPhysicalWorkspaceSubRepos } from './ArbiterPhysicalWorkspaceSubRepos'
 import { ArbiterProjectHeaderRow, type ArbiterProjectHeaderAction } from './ArbiterProjectHeaderRow'
 
@@ -39,6 +42,14 @@ type Props = {
   onDragOverProject: (key: string, position: 'before' | 'after') => void
   onDropProject: (key: string, position: 'before' | 'after') => void
   onDragEndProject: () => void
+  draggedWorkspaceRowKey: string | null
+  isWorkspaceDragSourceSection: boolean
+  workspaceDropIndicator: { rowKey: string; position: 'before' | 'after' } | null
+  onDragStartWorkspace: (rowKey: string) => void
+  onDragOverWorkspace: (rowKey: string, position: 'before' | 'after') => void
+  onDropWorkspace: (rowKey: string, position: 'before' | 'after') => void
+  onDragEndWorkspace: () => void
+  onClearWorkspaceDropIndicator: () => void
   onToggle: () => void
   activeKey?: string
   onSelect: (worktree: Worktree) => void
@@ -72,6 +83,14 @@ export function ArbiterAggregateProjectSection({
   onDragOverProject,
   onDropProject,
   onDragEndProject,
+  draggedWorkspaceRowKey,
+  isWorkspaceDragSourceSection,
+  workspaceDropIndicator,
+  onDragStartWorkspace,
+  onDragOverWorkspace,
+  onDropWorkspace,
+  onDragEndWorkspace,
+  onClearWorkspaceDropIndicator,
   onToggle,
   activeKey,
   onSelect,
@@ -151,8 +170,39 @@ export function ArbiterAggregateProjectSection({
         }
       ]
 
+  const reorderableCount = rows.filter(
+    ({ worktree }) => !isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)
+  ).length
+  const isSameSectionWorkspaceDrag = (types: readonly string[]): boolean =>
+    isWorkspaceDragSourceSection &&
+    !hasNativeFileDragTypes(types) &&
+    types.includes(ARBITER_WORKSPACE_DRAG_TYPE)
+  const dropPositionOf = (
+    event: React.DragEvent<HTMLDivElement>,
+    protectedDefault: boolean
+  ): 'before' | 'after' => {
+    if (protectedDefault) {
+      return 'after'
+    }
+    const rect = event.currentTarget.getBoundingClientRect()
+    return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+  }
+
   return (
-    <div role="group" aria-label={repo.displayName}>
+    <div
+      role="group"
+      aria-label={repo.displayName}
+      onDragLeave={(event) => {
+        if (
+          isWorkspaceDragSourceSection &&
+          !(
+            event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+          )
+        ) {
+          onClearWorkspaceDropIndicator()
+        }
+      }}
+    >
       <ArbiterProjectHeaderRow
         sectionKey={sectionKey}
         executionHostId={executionHostId}
@@ -174,9 +224,11 @@ export function ArbiterAggregateProjectSection({
         rows.map(({ worktree, rowKey, sectionKey }) => {
           const workspace = project && snapshot?.workspaces[worktree.id]
           const active = activeKey === rowKey
-          const protectedDefault =
-            workspace?.isDefault ??
-            (repo.kind === 'folder' && worktree.isMainWorktree && (!snapshot || !!project))
+          const protectedDefault = isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)
+          const canDragRow = !protectedDefault && reorderableCount > 1
+          const isDraggingRow = draggedWorkspaceRowKey === rowKey
+          const rowDropPosition =
+            workspaceDropIndicator?.rowKey === rowKey ? workspaceDropIndicator.position : null
           return (
             <div
               key={rowKey}
@@ -188,20 +240,70 @@ export function ArbiterAggregateProjectSection({
               data-worktree-host-identity={rowKey}
               data-worktree-row-key={rowKey}
               data-worktree-section-key={sectionKey}
-              className="mb-1 ml-2"
+              onDragOver={(event) => {
+                if (!isSameSectionWorkspaceDrag(event.dataTransfer.types)) {
+                  return
+                }
+                event.preventDefault()
+                event.stopPropagation()
+                event.dataTransfer.dropEffect = 'move'
+                onDragOverWorkspace(rowKey, dropPositionOf(event, protectedDefault))
+              }}
+              onDrop={(event) => {
+                if (!isSameSectionWorkspaceDrag(event.dataTransfer.types)) {
+                  return
+                }
+                event.preventDefault()
+                event.stopPropagation()
+                onDropWorkspace(rowKey, dropPositionOf(event, protectedDefault))
+              }}
+              className={cn('relative mb-1 ml-2', isDraggingRow && 'opacity-50')}
             >
-              <WorktreeCard
-                repo={repo}
-                worktree={worktree}
-                isActive={active}
-                activationRowKey={rowKey}
-                renameRowKey={rowKey}
-                hideRepoBadge
-                nativeDragEnabled={false}
-                affiliateListMode={protectedDefault}
-                compactLine={!!project}
-                onActivate={() => onSelect(worktree)}
-              />
+              {rowDropPosition && (
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    'pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary',
+                    rowDropPosition === 'before' ? 'top-0' : 'bottom-0'
+                  )}
+                />
+              )}
+              <div
+                draggable={canDragRow}
+                onDragStart={(event) => {
+                  if (!canDragRow) {
+                    return
+                  }
+                  if (
+                    event.target instanceof Element &&
+                    event.target.closest('input, textarea, [contenteditable="true"]')
+                  ) {
+                    event.preventDefault()
+                    return
+                  }
+                  event.stopPropagation()
+                  event.dataTransfer.effectAllowed = 'move'
+                  event.dataTransfer.setData(ARBITER_WORKSPACE_DRAG_TYPE, rowKey)
+                  onDragStartWorkspace(rowKey)
+                }}
+                onDragEnd={(event) => {
+                  event.stopPropagation()
+                  onDragEndWorkspace()
+                }}
+              >
+                <WorktreeCard
+                  repo={repo}
+                  worktree={worktree}
+                  isActive={active}
+                  activationRowKey={rowKey}
+                  renameRowKey={rowKey}
+                  hideRepoBadge
+                  nativeDragEnabled={false}
+                  affiliateListMode={protectedDefault}
+                  compactLine={!!project}
+                  onActivate={() => onSelect(worktree)}
+                />
+              </div>
               {project && workspace?.kind === 'physical' && (
                 <ArbiterPhysicalWorkspaceSubRepos
                   executionHostId={executionHostId}

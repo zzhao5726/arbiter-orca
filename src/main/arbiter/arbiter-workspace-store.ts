@@ -49,6 +49,12 @@ const snapshotSchema = lazyZodSchema(() => {
     emptyCleanupState: z.enum(['active', 'pending_cleanup']).optional(),
     changeSlug: z.string().optional(),
     changeId: z.string().optional(),
+    branchNaming: z
+      .looseObject({
+        codeRepoTemplate: z.string().optional(),
+        specHubTemplate: z.string().optional()
+      })
+      .optional(),
     subRepoMeta: z.record(id, member).default(() => ({}))
   })
   return z.looseObject({

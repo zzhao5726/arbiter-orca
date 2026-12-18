@@ -1,3 +1,4 @@
+import { applyArbiterTerminalEnv } from '../../../arbiter/terminal-env'
 import { OrcaRuntimeWithBrowserWorkspaceRouting } from '../../browser/client-pages/runtime-browser-workspace-routing'
 
 import {
@@ -231,20 +232,19 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
       delete cleanBaseEnv[key]
     }
     // Spawn stamps pane ids and jcode dir; match the window's ORCA_WORKSPACE_ID for every workspace kind.
-    const env = {
+    const env: Record<string, string> = {
       ...cleanBaseEnv,
       ...agentTeamsEnv,
       ...this.buildAgentHookPtyEnv?.(),
       ORCA_WORKSPACE_ID: scope.id
     }
-    if (!scope.folderWorkspace) {
-      return env
+    const worktreeId = scope.connectionId ? undefined : scope.id
+    applyArbiterTerminalEnv({ env, store: this.store, worktreeId })
+    if (scope.folderWorkspace) {
+      env.ORCA_PROJECT_GROUP_ID = scope.folderWorkspace.projectGroupId
+      env.ORCA_WORKSPACE_ROOT = scope.folderWorkspace.folderPath
     }
-    return {
-      ...env,
-      ORCA_PROJECT_GROUP_ID: scope.folderWorkspace.projectGroupId,
-      ORCA_WORKSPACE_ROOT: scope.folderWorkspace.folderPath
-    }
+    return env
   }
 
   protected getValidatedExplicitWorktreeIdSelector(selector: string | undefined): string | null {

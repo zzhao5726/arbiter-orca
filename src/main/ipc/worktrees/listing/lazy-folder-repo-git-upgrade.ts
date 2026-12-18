@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -28,6 +29,7 @@ export function isFolderRepoGitUpgradeCandidate(repo: Repo): boolean {
     !repo.linkedFolderProjectId &&
     !getRepoRoutingConnectionId(repo) &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+    !getArbiterStore().getSnapshot().projects[repo.id] &&
     !isWslBackedPath(repo.path)
   )
 }

@@ -1,6 +1,11 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { getLocalWorkspaceForRemoval } from '../../../arbiter/folder-removal'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
+import { notifyArbiterChange } from '../../../arbiter/ipc-handlers'
+import { withWorktreeMutex } from '../../../arbiter/worktree-mutex'
 import {
   isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
@@ -46,6 +51,49 @@ export async function removeFolderWorkspace(
   }
   const existingMeta =
     readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
+  if (
+    existingMeta?.taskFolderRoot &&
+    existingMeta.hostId &&
+    existingMeta.hostId !== removalHostId
+  ) {
+    throw new Error('工作区与待删除目录的宿主不一致')
+  }
+  if (removalHostId === LOCAL_EXECUTION_HOST_ID) {
+    const worktreeId = args.worktreeId
+    const workspace = await getLocalWorkspaceForRemoval(repo, worktreeId, existingMeta)
+    if (workspace?.isDefault) {
+      throw new Error('默认虚拟空间不可删除')
+    }
+    if (workspace?.kind === 'virtual') {
+      const sidecar = getArbiterStore()
+      return withWorktreeMutex(removalHostId, repoId, () =>
+        withWorktreeMutex(removalHostId, worktreeId, async () => {
+          const current = sidecar.getSnapshot().workspaces[worktreeId]
+          if (current?.repoId !== repoId || current.kind !== 'virtual' || current.isDefault) {
+            throw new Error('虚拟空间已变更，请刷新后重试')
+          }
+          await killAllProcessesForWorktree(worktreeId, {
+            runtime,
+            resolvedWorktreeId: worktreeId,
+            localProvider: getLocalPtyProvider(),
+            onPtyStopped: clearProviderPtyState,
+            closeStructuredSessions: teardownStops('folder-removal', 'structured-chat')
+          })
+          await removeWorktreeMetadataAndTransientState(
+            { store, runtime, entryPoint: 'folder-removal' },
+            worktreeId,
+            removalHostId,
+            args.snapshotPruneBatchId
+          )
+          await sidecar.update((draft) => {
+            delete draft.workspaces[worktreeId]
+          })
+          notifyArbiterChange({ store, runtime }, repoId, worktreeId)
+          return {}
+        })
+      )
+    }
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,

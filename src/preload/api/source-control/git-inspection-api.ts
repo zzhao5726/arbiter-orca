@@ -118,6 +118,7 @@ export type GitInspectionApi = {
   }) => Promise<GitUpstreamStatus>
   branchDiff: (args: {
     worktreePath: string
+    taskFolderWorktreeId?: string
     compare: {
       baseRef: string
       baseOid: string
@@ -132,6 +133,7 @@ export type GitInspectionApi = {
   }) => Promise<GitDiffResult>
   commitDiff: (args: {
     worktreePath: string
+    taskFolderWorktreeId?: string
     commitOid: string
     parentOid?: string | null
     filePath: string

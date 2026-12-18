@@ -53,7 +53,10 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   } | null>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
-  protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+  protected abstract resolveRuntimeGitTarget(
+    worktreeSelector: string,
+    taskFolderWorktreeId?: string
+  ): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
@@ -116,7 +119,8 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
         providerRows: (tabId) => this.getAgentProviderSessionRows(tabId)
       })
     },
-    resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    resolveRuntimeGitTarget: (selector, taskFolderWorktreeId) =>
+      this.resolveRuntimeGitTarget(selector, taskFolderWorktreeId),
     openFile: createRuntimeEditorFileOpener({
       getNotifier: () => this.notifier,
       applyLayoutCommand: (command) => this.applyLayoutCommand(command),

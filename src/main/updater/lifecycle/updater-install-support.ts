@@ -55,6 +55,7 @@ export abstract class UpdaterInstallSupport extends UpdaterCheckState {
     tags: readonly string[]
   ): void {
     this.teamUpdateApproval = { policy, tags }
+    this.pinnedReleaseFeedUrl = url
     this.getAutoUpdater().setFeedURL(getGenericUpdateFeedOptions(url))
   }
 

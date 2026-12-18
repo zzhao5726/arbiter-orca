@@ -1,0 +1,251 @@
+name: Arbiter 预览版
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arbiter-macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    name: 准备版本号
+    if: >-
+      github.repository == 'zzhao5726/arbiter-orca' &&
+      (github.event_name == 'workflow_dispatch' || (github.event.created != true && github.event.deleted != true))
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: package.json
+          persist-credentials: false
+      - name: 生成统一发布版本号
+        id: meta
+        run: |
+          set -euo pipefail
+          base_version="$(node -p "require('./package.json').version")"
+          utc_stamp="$(date -u +%Y%m%d%H%M%S)"
+          version="${base_version}-arbiter.${utc_stamp}"
+          tag="v${version}"
+          short_sha="${GITHUB_SHA::7}"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+
+  preview:
+    name: 构建 macOS (Apple Silicon)
+    needs: prepare
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: 安装桌面依赖
+        run: pnpm install --frozen-lockfile --cpu=current,arm64
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: 构建桌面应用和原生组件
+        run: pnpm run build:release
+      - name: 准备运行时
+        run: |
+          node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs darwin-arm64
+          pnpm run ensure:electron-runtime
+      - name: 打包 Apple Silicon 预览版
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_LOCAL_BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --arm64 --config.mac.identity=- --publish never
+          node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          cd dist
+          zip_name="Orca-${ORCA_LOCAL_BUILD_VERSION}-arm64-mac.zip"
+          test -s "$zip_name"
+          test -s latest-mac.yml
+          hdiutil verify orca-macos-arm64.dmg
+          shasum -a 256 orca-macos-arm64.dmg > orca-macos-arm64.dmg.sha256
+          shasum -a 256 "$zip_name" > "${zip_name}.sha256"
+      - name: 上传安装包和校验文件
+        uses: actions/upload-artifact@v7
+        with:
+          name: arbiter-orca-macos-arm64-${{ github.sha }}
+          path: |
+            dist/orca-macos-arm64.dmg
+            dist/orca-macos-arm64.dmg.sha256
+            dist/Orca-${{ needs.prepare.outputs.version }}-arm64-mac.zip
+            dist/Orca-${{ needs.prepare.outputs.version }}-arm64-mac.zip.sha256
+            dist/latest-mac.yml
+            dist/*.blockmap
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  preview-windows:
+    name: 构建 Windows (x64)
+    needs: prepare
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - name: 配置并行检出与增量构建开关
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: 安装桌面依赖
+        shell: bash
+        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: 构建桌面应用和原生组件
+        shell: bash
+        run: pnpm run build:release
+      - name: 准备运行时
+        shell: bash
+        run: pnpm run ensure:electron-runtime
+      - name: 打包 Windows x64 预览版
+        shell: bash
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_WIN_ADHOC: '1'
+          ORCA_ADHOC_BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --x64 --publish never
+          cd dist
+          test -s orca-windows-setup.exe
+          test -s orca-windows-setup.exe.blockmap
+          test -s latest.yml
+          cp latest.yml stable.yml
+          sha256sum orca-windows-setup.exe > orca-windows-setup.exe.sha256
+      - name: 上传 Windows 安装包和校验文件
+        uses: actions/upload-artifact@v7
+        with:
+          name: arbiter-orca-windows-x64-${{ github.sha }}
+          path: |
+            dist/orca-windows-setup.exe
+            dist/orca-windows-setup.exe.blockmap
+            dist/orca-windows-setup.exe.sha256
+            dist/latest.yml
+            dist/stable.yml
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: 发布 GitHub Release
+    needs: [prepare, preview, preview-windows]
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+    steps:
+      - name: 下载 macOS 产物
+        uses: actions/download-artifact@v8
+        with:
+          name: arbiter-orca-macos-arm64-${{ github.sha }}
+          path: release-assets
+      - name: 下载 Windows 产物
+        uses: actions/download-artifact@v8
+        with:
+          name: arbiter-orca-windows-x64-${{ github.sha }}
+          path: release-assets
+      - name: 校验双平台产物完整性
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          required_files=(
+            "orca-macos-arm64.dmg"
+            "orca-macos-arm64.dmg.sha256"
+            "Orca-${VERSION}-arm64-mac.zip"
+            "Orca-${VERSION}-arm64-mac.zip.sha256"
+            "latest-mac.yml"
+            "orca-windows-setup.exe"
+            "orca-windows-setup.exe.blockmap"
+            "orca-windows-setup.exe.sha256"
+            "latest.yml"
+            "stable.yml"
+          )
+          for f in "${required_files[@]}"; do
+            test -s "release-assets/$f" || { echo "Missing required release asset: $f"; exit 1; }
+          done
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            pr_file="$(mktemp)"
+            notes_file="$(mktemp)"
+            if gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" > "$pr_file" 2>/dev/null; then
+              PR_FILE="$pr_file" NOTES_FILE="$notes_file" SHORT_SHA="$SHORT_SHA" node -e '
+                const fs = require("node:fs");
+                const prs = JSON.parse(fs.readFileSync(process.env.PR_FILE, "utf8"));
+                const pr = Array.isArray(prs)
+                  ? prs.find((p) => p && p.merged_at && p.base && p.base.ref === "release") ||
+                    prs.find((p) => p && p.merged_at)
+                  : null;
+                const body = typeof pr?.body === "string" ? pr.body.trim() : "";
+                if (body) {
+                  const meta = `来源 PR：#${pr.number} ${pr.title}（\`${process.env.SHORT_SHA}\`）`;
+                  fs.writeFileSync(process.env.NOTES_FILE, `${body}\n\n---\n${meta}\n`);
+                }
+              '
+            fi
+            if [ -s "$notes_file" ]; then
+              gh release create "$TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "Arbiter Orca ${TAG}" \
+                --notes-file "$notes_file" \
+                --draft \
+                --prerelease
+            else
+              gh release create "$TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "Arbiter Orca ${TAG}" \
+                --generate-notes \
+                --draft \
+                --prerelease
+            fi
+          fi
+          gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease

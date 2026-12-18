@@ -23,10 +23,26 @@ export function registerPty(entry: PtyRegistration): void {
   registry.set(entry.ptyId, entry)
 }
 
+const unregisterListeners = new Set<(entry: PtyRegistration) => void>()
+
+export function onPtyUnregistered(listener: (entry: PtyRegistration) => void): () => void {
+  unregisterListeners.add(listener)
+  return () => {
+    unregisterListeners.delete(listener)
+  }
+}
+
 export function unregisterPty(ptyId: string): void {
   const existing = registry.get(ptyId)
-  if (existing && registry.delete(ptyId) && existing.pid != null) {
+  if (!existing) {
+    return
+  }
+  registry.delete(ptyId)
+  if (existing.pid != null) {
     registeredWithPid -= 1
+  }
+  for (const listener of unregisterListeners) {
+    listener(existing)
   }
 }
 

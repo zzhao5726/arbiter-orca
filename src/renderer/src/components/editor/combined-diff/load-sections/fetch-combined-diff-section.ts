@@ -3,6 +3,8 @@ import {
   getRuntimeGitCommitDiff,
   getRuntimeGitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
+import { joinGitFilePath } from '@/lib/path'
+import { resolveEditorDiffPaths } from '../../loading/useEditorPanelDiffContentLoader'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type {
   GitBranchChangeEntry,
@@ -38,7 +40,14 @@ export function fetchCombinedDiffSection({
   result: GitDiffResult
   operation: ReturnType<typeof acquireCombinedDiffSectionOperation>
 }> {
-  const readOptions = encoding ? { encoding } : undefined
+  const { context, filePath, oldPath, taskFolderWorktreeId } = resolveEditorDiffPaths(
+    { ...operation.context, worktreeId: file.worktreeId },
+    joinGitFilePath(file.filePath, entry.path),
+    entry.path,
+    entry.oldPath
+  )
+  const readOptions =
+    encoding || taskFolderWorktreeId ? { encoding, taskFolderWorktreeId } : undefined
   const retainResult = async (result: Promise<GitDiffResult>) => {
     const value = await result
     operation.assertCurrent()
@@ -48,7 +57,7 @@ export function fetchCombinedDiffSection({
     return retainResult(
       withDiffSectionLoadTimeout(
         getRuntimeGitBranchDiff(
-          operation.context,
+          context,
           {
             compare: {
               baseRef: branchCompare.baseRef,
@@ -56,8 +65,8 @@ export function fetchCombinedDiffSection({
               headOid: branchCompare.headOid!,
               mergeBase: branchCompare.mergeBase!
             },
-            filePath: entry.path,
-            oldPath: entry.oldPath
+            filePath,
+            oldPath
           },
           readOptions
         )
@@ -68,12 +77,12 @@ export function fetchCombinedDiffSection({
     return retainResult(
       withDiffSectionLoadTimeout(
         getRuntimeGitCommitDiff(
-          operation.context,
+          context,
           {
             commitOid: commitCompare.commitOid,
             parentOid: commitCompare.parentOid,
-            filePath: entry.path,
-            oldPath: entry.oldPath
+            filePath,
+            oldPath
           },
           readOptions
         )
@@ -84,11 +93,11 @@ export function fetchCombinedDiffSection({
   return retainResult(
     withDiffSectionLoadTimeout(
       getRuntimeGitDiff(
-        operation.context,
+        context,
         {
-          filePath: entry.path,
+          filePath,
           staged: 'area' in entry && entry.area === 'staged',
-          ...(stagedOldPath === undefined ? {} : { oldPath: stagedOldPath })
+          ...(stagedOldPath === undefined ? {} : { oldPath })
         },
         readOptions
       )

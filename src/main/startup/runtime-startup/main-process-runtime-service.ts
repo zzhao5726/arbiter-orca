@@ -23,6 +23,8 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
+import { bindArbiterContext } from '../../arbiter/ipc-handlers'
+import { createArbiterPendingCleanupObserver } from '../../arbiter/pending-cleanup-observer'
 import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import {
@@ -152,6 +154,9 @@ export function initializeMainProcessRuntime(
   // Each host titles its own workspaces' untitled GitHub issue links once, when they are linked.
   const disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)
   deps.registerCleanup(disposeIssueLinkTitleFill)
+  deps.registerCleanup(bindArbiterContext(store, runtime))
+  const observer = createArbiterPendingCleanupObserver({ store, runtime })
+  deps.registerCleanup(() => observer.dispose())
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
   // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired (N1).

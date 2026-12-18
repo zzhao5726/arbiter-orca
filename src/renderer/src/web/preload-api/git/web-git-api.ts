@@ -20,6 +20,22 @@ import {
   resolveRuntimeWorktreeByPath
 } from '../workspaces/web-runtime-worktree-catalog'
 
+async function resolveDiffTarget({
+  worktreePath,
+  filePath,
+  taskFolderWorktreeId
+}: {
+  worktreePath: string
+  filePath: string
+  taskFolderWorktreeId?: string
+}) {
+  if (taskFolderWorktreeId !== undefined) {
+    return { worktree: `path:${worktreePath}`, filePath, taskFolderWorktreeId }
+  }
+  const file = await resolveRuntimeFilePath(filePath, worktreePath)
+  return { worktree: toRuntimeWorktreeSelector(file.worktree.id), filePath: file.relativePath }
+}
+
 export const webGitStatusAbortControllers = new Map<string, AbortController>()
 
 export async function callAbortableRuntimeStatus<TResult>(
@@ -119,11 +135,9 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       })
     },
     ...createWebGitRebaseApi(),
-    diff: async ({ worktreePath, filePath, staged, compareAgainstHead, oldPath, encoding }) => {
-      const file = await resolveRuntimeFilePath(filePath, worktreePath)
+    diff: async ({ staged, compareAgainstHead, oldPath, encoding, ...target }) => {
       return callRuntimeResult('git.diff', {
-        worktree: toRuntimeWorktreeSelector(file.worktree.id),
-        filePath: file.relativePath,
+        ...(await resolveDiffTarget(target)),
         staged,
         compareAgainstHead,
         ...(encoding ? { encoding } : {}),
@@ -179,21 +193,17 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         baseRef
       })
     },
-    branchDiff: async ({ worktreePath, filePath, compare, oldPath, encoding }) => {
-      const file = await resolveRuntimeFilePath(filePath, worktreePath)
+    branchDiff: async ({ compare, oldPath, encoding, ...target }) => {
       return callRuntimeResult('git.branchDiff', {
-        worktree: toRuntimeWorktreeSelector(file.worktree.id),
-        filePath: file.relativePath,
+        ...(await resolveDiffTarget(target)),
         compare,
         ...(encoding ? { encoding } : {}),
         oldPath
       })
     },
-    commitDiff: async ({ worktreePath, filePath, commitOid, parentOid, oldPath, encoding }) => {
-      const file = await resolveRuntimeFilePath(filePath, worktreePath)
+    commitDiff: async ({ commitOid, parentOid, oldPath, encoding, ...target }) => {
       return callRuntimeResult('git.commitDiff', {
-        worktree: toRuntimeWorktreeSelector(file.worktree.id),
-        filePath: file.relativePath,
+        ...(await resolveDiffTarget(target)),
         commitOid,
         parentOid,
         ...(encoding ? { encoding } : {}),

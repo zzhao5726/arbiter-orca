@@ -1,3 +1,4 @@
+import { useArbiterWorkspaceStore } from '@/arbiter/store/use-arbiter-workspace-store'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -14,7 +15,7 @@ export function useOriginalFolderProject(
   repo: Repo | null | undefined,
   worktree: Worktree | null | undefined
 ): Project | null {
-  const localParent =
+  const localFolder =
     repo &&
     worktree?.isMainWorktree &&
     !worktree.taskFolderRoot &&
@@ -23,6 +24,8 @@ export function useOriginalFolderProject(
     !isWebClientLocation() &&
     !parseWslUncPath(repo.path) &&
     (!worktree.hostId || worktree.hostId === LOCAL_EXECUTION_HOST_ID)
+  const snapshot = useArbiterWorkspaceStore(localFolder ? LOCAL_EXECUTION_HOST_ID : null)
+  const localParent = repo && snapshot && !snapshot.projects[repo.id]
   const setups = useAppStoreKey('projectHostSetups', (projectHostSetups) =>
     localParent ? projectHostSetups : null
   )

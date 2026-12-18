@@ -32,7 +32,8 @@ export const GIT_DIFF_METHODS = [
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
-        params.encoding
+        params.encoding,
+        params.taskFolderWorktreeId
       )
   }),
   defineMethod({
@@ -47,7 +48,8 @@ export const GIT_DIFF_METHODS = [
         params.filePath,
         params.oldPath,
         remoteDiffContentBudget(clientKind, requestId),
-        params.encoding
+        params.encoding,
+        params.taskFolderWorktreeId
       )
   }),
   defineMethod({
@@ -65,7 +67,8 @@ export const GIT_DIFF_METHODS = [
           oldPath: params.oldPath
         },
         remoteDiffContentBudget(clientKind, requestId),
-        params.encoding
+        params.encoding,
+        params.taskFolderWorktreeId
       )
   }),
   defineMethod({

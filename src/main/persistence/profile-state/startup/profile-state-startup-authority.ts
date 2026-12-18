@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto'
+import { loadArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
@@ -88,6 +89,7 @@ export async function createProfileStateStoreForStartup(
           console.error('[persistence] Saving has stopped. Restart Orca before continuing.', error))
     }
   )
+  await loadArbiterStore(result.store.getProfileStorageDirectory())
   // Before any window or client hydrates sessions, or a fresh tab under `C:/` strands the old ones
   // (#57602). Only the authoritative desktop store writes, and a failure never blocks launch.
   if (process.platform === 'win32') {

@@ -19,6 +19,7 @@ import { projectsApi } from './api/projects/projects-bridge'
 import { projectGroupsApi } from './api/projects/project-groups-bridge'
 import { folderWorkspacesApi } from './api/workspaces/folder-workspaces-bridge'
 import { sparsePresetsApi } from './api/source-control/sparse-presets-bridge'
+import { arbiterWorkspacesApi } from './api/arbiter/arbiter-workspaces-bridge'
 import { worktreesApi } from './api/workspaces/worktrees-bridge'
 import { workspaceCleanupApi } from './api/workspaces/workspace-cleanup-bridge'
 import { workspaceSpaceApi } from './api/workspaces/workspace-space-bridge'
@@ -135,6 +136,7 @@ const api = {
   projectGroups: projectGroupsApi,
   folderWorkspaces: folderWorkspacesApi,
   sparsePresets: sparsePresetsApi,
+  arbiterWorkspaces: arbiterWorkspacesApi,
   worktrees: worktreesApi,
   workspaceCleanup: workspaceCleanupApi,
   workspaceSpace: workspaceSpaceApi,

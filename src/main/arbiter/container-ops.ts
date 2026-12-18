@@ -65,7 +65,13 @@ async function mount(
 ) {
   const { ext, members, root } = workspace
   const creating = 'name' in params
-  const plans = planMembers(project, params, ext.changeSlug || path.basename(root), ext.changeId)
+  const plans = planMembers(
+    project,
+    params,
+    ext.changeSlug || path.basename(root),
+    ext.changeId,
+    ext.branchNaming
+  )
   await preflight(project, workspace, plans)
   if (!creating && !plans.length) {
     throw new Error('no_repos_selected')
@@ -204,8 +210,24 @@ export async function createPhysicalWorkspace(
   project: ArbiterAggregateProject,
   params: ArbiterParams['createPhysicalWorkspace']
 ): Promise<ArbiterResults['createPhysicalWorkspace']> {
-  await assertContainerAvailable(project, params.name)
-  const root = path.join(project.rootPath, '.worktrees', params.name)
+  const displayName = params.name.trim()
+  if (!displayName) {
+    throw new Error('invalid_container_name: ')
+  }
+  const changeSlug = params.changeSlug?.trim() || undefined
+  const changeId = params.changeId?.trim() || undefined
+  const dirName = changeSlug ?? displayName
+  await assertContainerAvailable(project, dirName)
+  const root = path.join(project.rootPath, '.worktrees', dirName)
+  const codeRepoTemplate = params.branchNaming?.codeRepoTemplate?.trim() || undefined
+  const specHubTemplate = params.branchNaming?.specHubTemplate?.trim() || undefined
+  const branchNaming =
+    codeRepoTemplate || specHubTemplate
+      ? {
+          ...(codeRepoTemplate ? { codeRepoTemplate } : {}),
+          ...(specHubTemplate ? { specHubTemplate } : {})
+        }
+      : undefined
   const instanceId = randomUUID()
   const worktreeId = getFolderWorkspaceInstanceId(repo, instanceId)
   const ext: ArbiterWorkspaceExt = {
@@ -213,9 +235,10 @@ export async function createPhysicalWorkspace(
     worktreeId,
     kind: 'physical',
     isDefault: false,
-    containerName: params.name,
-    changeSlug: params.changeSlug,
-    changeId: params.changeId,
+    containerName: dirName,
+    changeSlug,
+    changeId,
+    ...(branchNaming ? { branchNaming } : {}),
     emptyCleanupState: 'active',
     executionHostId: getRepoExecutionHostId(repo),
     subRepoMeta: {}
@@ -223,7 +246,8 @@ export async function createPhysicalWorkspace(
   const meta: Workspace['meta'] = {
     ...getProjectHostSetupWorktreeMeta(ctx.store.getProjectHostSetups(), repo),
     instanceId,
-    displayName: params.name,
+    displayName,
+    displayNameIsPinned: true,
     taskFolderId: randomUUID(),
     createdAt: Date.now()
   }

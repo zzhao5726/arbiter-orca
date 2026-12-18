@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getWindowSidebarFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { useAgentSendTargetWorktreeId } from '@/components/sidebar/worktree-list/listing/use-agent-send-target'
 import { useSidebarWorktreeFilters } from '@/components/sidebar/worktree-list/listing/use-filters'
+import { switchSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'
 import { useSidebarWorktreeSortOrder } from '@/components/sidebar/worktree-list/listing/use-sort-order'
 import { useVisibleSidebarWorktrees } from '@/components/sidebar/worktree-list/listing/use-visible-worktrees'
 import { useSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
@@ -35,6 +36,10 @@ import {
   useArbiterCatalogHostId,
   useArbiterProjectSnapshots
 } from '../store/use-arbiter-workspace-store'
+import {
+  buildArbiterWorkspaceReorderUpdates,
+  isDefaultArbiterWorkspaceRow
+} from './arbiter-workspace-drag'
 import { ArbiterAggregateProjectSection } from './ArbiterAggregateProjectSection'
 
 export function ArbiterSidebarShell(): React.JSX.Element {
@@ -43,6 +48,15 @@ export function ArbiterSidebarShell(): React.JSX.Element {
   const [draggedKey, setDraggedKey] = useState<string | null>(null)
   const [dropIndicator, setDropIndicator] = useState<{
     key: string
+    position: 'before' | 'after'
+  } | null>(null)
+  const [draggedWorkspace, setDraggedWorkspace] = useState<{
+    sectionKey: string
+    rowKey: string
+  } | null>(null)
+  const [workspaceDropIndicator, setWorkspaceDropIndicator] = useState<{
+    sectionKey: string
+    rowKey: string
     position: 'before' | 'after'
   } | null>(null)
   const repos = useAppStoreKey('repos')
@@ -135,11 +149,15 @@ export function ArbiterSidebarShell(): React.JSX.Element {
       if (section.repo.kind !== 'folder') {
         continue
       }
+      const snapshot = snapshots.get(section.host)
       const rank = ({ worktree }: WorktreeRow): number => {
-        const ext = snapshots.get(section.host)?.workspaces[worktree.id]
-        if (ext?.isDefault ?? worktree.isMainWorktree) {
+        if (isDefaultArbiterWorkspaceRow(section.repo, worktree, snapshot)) {
           return 0
         }
+        if (sortBy === 'manual') {
+          return 1
+        }
+        const ext = snapshot?.workspaces[worktree.id]
         return (ext ? ext.kind === 'physical' : worktree.taskFolderRoot) ? 2 : 1
       }
       section.rows.sort((a, b) => rank(a) - rank(b))
@@ -151,6 +169,7 @@ export function ArbiterSidebarShell(): React.JSX.Element {
     scope,
     projects,
     defaultHostId,
+    sortBy,
     visibleWorktrees,
     allWorktrees,
     worktreeLineageById,
@@ -164,6 +183,38 @@ export function ArbiterSidebarShell(): React.JSX.Element {
     setDraggedKey(null)
     setDropIndicator(null)
   }, [])
+  const clearWorkspaceDrag = useCallback(() => {
+    setDraggedWorkspace(null)
+    setWorkspaceDropIndicator(null)
+  }, [])
+  const clearWorkspaceDropIndicator = useCallback(() => {
+    setWorkspaceDropIndicator(null)
+  }, [])
+  const commitWorkspaceReorder = useCallback(
+    (
+      sourceSectionKey: string,
+      sourceRowKey: string,
+      targetRowKey: string,
+      position: 'before' | 'after'
+    ): void => {
+      const updates = buildArbiterWorkspaceReorderUpdates({
+        sections,
+        snapshots,
+        sortBy,
+        sourceSectionKey,
+        sourceRowKey,
+        targetRowKey,
+        position,
+        now: Date.now()
+      })
+      if (!updates) {
+        return
+      }
+      switchSortToManualAfterDrop()
+      void appStoreActions.updateWorktreesMeta(updates)
+    },
+    [sections, snapshots, sortBy]
+  )
   const commitProjectReorder = useCallback(
     (sourceKey: string, targetKey: string, position: 'before' | 'after'): void => {
       if (sourceKey === targetKey) {
@@ -257,13 +308,14 @@ export function ArbiterSidebarShell(): React.JSX.Element {
         tabIndex={0}
         onDragLeave={(event) => {
           if (
-            draggedKey &&
+            (draggedKey || draggedWorkspace) &&
             !(
               event.relatedTarget instanceof Node &&
               event.currentTarget.contains(event.relatedTarget)
             )
           ) {
             setDropIndicator(null)
+            setWorkspaceDropIndicator(null)
           }
         }}
         {...containerProps}
@@ -295,6 +347,34 @@ export function ArbiterSidebarShell(): React.JSX.Element {
               clearProjectDrag()
             }}
             onDragEndProject={clearProjectDrag}
+            draggedWorkspaceRowKey={
+              draggedWorkspace?.sectionKey === key ? draggedWorkspace.rowKey : null
+            }
+            isWorkspaceDragSourceSection={draggedWorkspace?.sectionKey === key}
+            workspaceDropIndicator={
+              workspaceDropIndicator?.sectionKey === key
+                ? {
+                    rowKey: workspaceDropIndicator.rowKey,
+                    position: workspaceDropIndicator.position
+                  }
+                : null
+            }
+            onDragStartWorkspace={(rowKey) => setDraggedWorkspace({ sectionKey: key, rowKey })}
+            onDragOverWorkspace={(rowKey, position) =>
+              setWorkspaceDropIndicator((prev) =>
+                prev?.sectionKey === key && prev.rowKey === rowKey && prev.position === position
+                  ? prev
+                  : { sectionKey: key, rowKey, position }
+              )
+            }
+            onDropWorkspace={(rowKey, position) => {
+              if (draggedWorkspace?.sectionKey === key) {
+                commitWorkspaceReorder(key, draggedWorkspace.rowKey, rowKey, position)
+              }
+              clearWorkspaceDrag()
+            }}
+            onDragEndWorkspace={clearWorkspaceDrag}
+            onClearWorkspaceDropIndicator={clearWorkspaceDropIndicator}
             onToggle={() =>
               setCollapsed((previous) => {
                 const next = new Set(previous)

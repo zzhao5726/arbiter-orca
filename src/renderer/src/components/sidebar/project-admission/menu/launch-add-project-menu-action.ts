@@ -1,3 +1,4 @@
+import { importArbiterRoot } from '@/arbiter/runtime/arbiter-workspace-client'
 import { useAppStore } from '@/store/index'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
@@ -13,6 +14,8 @@ import type {
 } from '../dialog/add-repo-dialog-types'
 import { pickWslHostFolder } from '../host-selection/add-repo-wsl-host-folder-picker'
 
+export type ProjectMenuAction = AddProjectMenuAction | 'import-aggregate-root'
+
 let nextEntryRequestId = 1
 
 export function allocateEntryRequestId(): number {
@@ -24,12 +27,15 @@ export async function launchAddProjectMenuAction({
   hostId,
   onOpenEntryRequest
 }: {
-  action: AddProjectMenuAction
+  action: ProjectMenuAction
   hostId: ExecutionHostId | null
   onOpenEntryRequest: (request: AddRepoDialogEntryRequest) => void
 }): Promise<void> {
   if (!hostId) {
     return
+  }
+  if (action === 'import-aggregate-root') {
+    return importArbiterRoot(hostId)
   }
   if (action === 'clone') {
     onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'clone', hostId })

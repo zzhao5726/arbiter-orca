@@ -58,6 +58,12 @@ export async function attachOrcadRuntimeServices(args: {
   const { wireGitHubIssueLinkTitleFill } =
     await import('../../github/workspace-links/github-issue-link-title-wiring')
   registerCleanup(wireGitHubIssueLinkTitleFill(store, runtime))
+  const { bindArbiterContext } = await import('../../arbiter/ipc-handlers')
+  const { createArbiterPendingCleanupObserver } =
+    await import('../../arbiter/pending-cleanup-observer')
+  registerCleanup(bindArbiterContext(store, runtime))
+  const observer = createArbiterPendingCleanupObserver({ store, runtime })
+  registerCleanup(() => observer.dispose())
   // No renderer writes this host's PR cache; served reads fill it for worktree.ps and cleanup (#50758).
   const { installHostPRCache } =
     await import('../../github/pull-requests/refresh/host-pr-cache-backfill')

@@ -4,6 +4,7 @@
  * Empty remote selectors to mask the parent env; explicit flags still work, and login profiles can re-export selectors.
  * Omit pane identity: hooks and mobile status assume a live PTY leaf. Resolve worker identity at every spawn, including recovery and clear. */
 
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../../../shared/arbiter/env'
 import {
   getAppEnvironment,
   hasAppEnvironment
@@ -38,6 +39,7 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
   'ORCA_WORKSPACE_ID',
+  ...ARBITER_WORKSPACE_TERMINAL_ENV_KEYS,
   'ORCA_TERMINAL_HANDLE',
   'ORCA_AGENT_LAUNCH_TOKEN',
   ORCA_SCRUB_SAFE_PANE_ENV,

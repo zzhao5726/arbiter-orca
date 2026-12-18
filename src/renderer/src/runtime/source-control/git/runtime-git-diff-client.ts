@@ -21,9 +21,22 @@ export function gitDiffEncodingFromSettings(
 }
 
 type GitDiffReadOptions = {
+  taskFolderWorktreeId?: string
   /** Showing a diff tab or its Retry may start a stopped WSL distro. Local only. */
   wakeWslDistro?: boolean
   encoding?: GitDiffEncodingOptions
+}
+
+function localDiffTarget(context: RuntimeGitContext, taskFolderWorktreeId?: string) {
+  return taskFolderWorktreeId === undefined
+    ? { worktreePath: resolveLocalWorktreePath(context) }
+    : { worktreePath: context.worktreePath, taskFolderWorktreeId }
+}
+
+function remoteDiffTarget(worktreeId: string, checkoutPath: string, taskFolderWorktreeId?: string) {
+  return taskFolderWorktreeId === undefined
+    ? { worktree: toRuntimeWorktreeSelector(worktreeId) }
+    : { worktree: `path:${checkoutPath}`, taskFolderWorktreeId }
 }
 
 function localWakeArgs(
@@ -64,21 +77,18 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
   args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
-  options?: GitDiffReadOptions & { taskFolderWorktreeId?: string }
+  options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.diff({
-        worktreePath: resolveLocalWorktreePath(context),
+        ...localDiffTarget(context, options?.taskFolderWorktreeId),
         filePath: args.filePath,
         staged: args.staged,
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
         connectionId: context.connectionId,
-        ...(options?.taskFolderWorktreeId
-          ? { taskFolderWorktreeId: options.taskFolderWorktreeId }
-          : {}),
         ...encodingArgs(options),
         ...localWakeArgs(context, options)
       })
@@ -89,7 +99,11 @@ export async function getRuntimeGitDiff(
       target,
       'git.diff',
       {
-        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        ...remoteDiffTarget(
+          context.worktreeId,
+          context.worktreePath,
+          options?.taskFolderWorktreeId
+        ),
         ...args,
         ...encodingArgs(options)
       },
@@ -157,7 +171,7 @@ export async function getRuntimeGitBranchDiff(
   if (target.kind === 'local' || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.branchDiff({
-        worktreePath: resolveLocalWorktreePath(context),
+        ...localDiffTarget(context, options?.taskFolderWorktreeId),
         compare: args.compare,
         filePath: args.filePath,
         oldPath: args.oldPath,
@@ -172,7 +186,11 @@ export async function getRuntimeGitBranchDiff(
       target,
       'git.branchDiff',
       {
-        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        ...remoteDiffTarget(
+          context.worktreeId,
+          context.worktreePath,
+          options?.taskFolderWorktreeId
+        ),
         ...args,
         ...encodingArgs(options)
       },
@@ -195,7 +213,7 @@ export async function getRuntimeGitCommitDiff(
   if (target.kind === 'local' || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.commitDiff({
-        worktreePath: resolveLocalWorktreePath(context),
+        ...localDiffTarget(context, options?.taskFolderWorktreeId),
         commitOid: args.commitOid,
         parentOid: args.parentOid,
         filePath: args.filePath,
@@ -211,7 +229,11 @@ export async function getRuntimeGitCommitDiff(
       target,
       'git.commitDiff',
       {
-        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        ...remoteDiffTarget(
+          context.worktreeId,
+          context.worktreePath,
+          options?.taskFolderWorktreeId
+        ),
         ...args,
         ...encodingArgs(options)
       },

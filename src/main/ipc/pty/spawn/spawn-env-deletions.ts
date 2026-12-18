@@ -1,3 +1,4 @@
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../../../shared/arbiter/env'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { withCodexTerminalServerIsolationEnv } from '../../../../shared/agent-launch/startup/codex-terminal-server-isolation'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -44,6 +45,7 @@ export function assemblePtySpawnEnvDeletions(input: {
       ) ?? [],
       // Persistent daemons and older SSH hosts must not resurrect a parent Pi's ownership.
       PI_PROCESS_OWNER_ENV_KEYS,
+      ARBITER_WORKSPACE_TERMINAL_ENV_KEYS,
       FIGTERM_SESSION_ENV_KEYS.filter((key) => env?.[key] === undefined),
       input.agentTeamsEnvToDelete,
       // Disable legacy hooks on old hosts while preserving ORCA_REAL pointers needed by Windows shims.

@@ -1,6 +1,7 @@
 import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
+import type { ArbiterWorkspacesChanged } from '../../../../shared/arbiter/types'
 import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../../ipc/worktrees/creation/worktree-base-directory-watcher'
@@ -79,6 +80,10 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     this.notifyAutomationsChanged({ reason: 'definition' })
     // Project-bound bots derive host MCP scope and checklist exclusions from the project's local repos.
     this.notifyProjectBoundBotMcpScopesChanged()
+  }
+
+  notifyArbiterWorkspacesChanged(payload: ArbiterWorkspacesChanged = {}): void {
+    this.emitClientEvent({ type: 'arbiterWorkspacesChanged', ...payload })
   }
 
   // Automation/IPC writes need a public stream entry; older clients drop this unknown event without negotiation.

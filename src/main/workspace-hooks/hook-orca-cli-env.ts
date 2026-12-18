@@ -2,6 +2,7 @@ import {
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   ORCA_SCRUB_SAFE_PANE_ENV
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../shared/arbiter/env'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-path'
@@ -17,7 +18,8 @@ const INHERITED_PANE_IDENTITY_KEYS = [
   'ORCA_AGENT_LAUNCH_TOKEN',
   ORCA_SCRUB_SAFE_LAUNCH_ENV,
   'ORCA_WORKSPACE_ID',
-  'ORCA_WORKTREE_ID'
+  'ORCA_WORKTREE_ID',
+  ...ARBITER_WORKSPACE_TERMINAL_ENV_KEYS
 ] as const
 
 /** Give an in-process hook this app's `orca` CLI, as terminals get it. */

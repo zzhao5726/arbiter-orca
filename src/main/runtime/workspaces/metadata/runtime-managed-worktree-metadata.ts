@@ -27,6 +27,7 @@ import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineag
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
+import { assertArbiterRename } from '../../../arbiter/arbiter-workspace-store'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
 type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
@@ -87,6 +88,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (!target) {
     throw new Error('selector_ambiguous')
   }
+  assertArbiterRename(target, metaUpdates.displayName)
   if (lineage?.parentWorktree && !folderParent) {
     args.ports.invalidateResolved()
     args.ports.invalidateScan(worktree.repoId)

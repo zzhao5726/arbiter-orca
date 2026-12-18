@@ -1,3 +1,6 @@
+import path from 'node:path'
+import { findCompanionGitMember } from './task-folder/project-worktree-companion-actions'
+import { resolvedWorktreeForHost } from './catalog/resolved-worktree-row'
 import { isMobileFileCall } from '../rpc/callers/active-call'
 import { mobileTaskFileRoot } from '../files/mobile-task-file-root'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
@@ -39,13 +42,32 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
   >
 
   // Route by worktree host before repo id: same-id host twins and runtime-nested targets cannot use this client's arbitrary repo row (#11163).
-  protected async resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+  protected async resolveRuntimeGitTarget(
+    worktreeSelector: string,
+    taskFolderWorktreeId?: string
+  ): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
     localGitOptions?: { wslDistro?: string }
   }> {
     const store = this.requireStore()
+    if (taskFolderWorktreeId !== undefined) {
+      const memberPath = worktreeSelector.startsWith('path:') ? worktreeSelector.slice(5) : ''
+      if (!path.isAbsolute(memberPath)) {
+        throw new Error('Expected an absolute Task Folder member path selector')
+      }
+      const member = findCompanionGitMember(store, taskFolderWorktreeId, memberPath)
+      const folder = resolvedWorktreeForHost(store, taskFolderWorktreeId, LOCAL_EXECUTION_HOST_ID)
+      if (!member || !folder) {
+        throw new Error('Companion repository not found in this workspace')
+      }
+      const git = { ...folder.git, path: member.checkoutPath, branch: member.branch ?? '' }
+      return {
+        worktree: { ...folder, ...git, git },
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      }
+    }
     // A folder workspace is its own folder, as its files are (a shared agent's Home is one).
     const folderScope = await this.resolveFolderWorkspaceLaunchScope(worktreeSelector)
     if (folderScope?.folderWorkspace) {

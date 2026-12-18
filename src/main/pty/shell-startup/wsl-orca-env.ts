@@ -1,3 +1,4 @@
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../../shared/arbiter/env'
 import {
   ORCA_SCRUB_SAFE_PANE_ENV,
   ORCA_SCRUB_SAFE_LAUNCH_ENV
@@ -96,6 +97,7 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     'ORCA_WORKTREE_ID/u',
     // Workspace identity must remain untranslated.
     'ORCA_WORKSPACE_ID/u',
+    ...ARBITER_WORKSPACE_TERMINAL_ENV_KEYS.map((key) => `${key}/u`),
     'ORCA_AGENT_LAUNCH_TOKEN/u',
     `${ORCA_SCRUB_SAFE_LAUNCH_ENV}/u`,
     // Select the pane-owning OpenCode variant when native and WSL installs coexist.

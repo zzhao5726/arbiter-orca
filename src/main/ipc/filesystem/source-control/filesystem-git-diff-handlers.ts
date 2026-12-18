@@ -27,6 +27,7 @@ export function registerFilesystemGitDiffHandlers(
       _event,
       args: {
         worktreePath: string
+        taskFolderWorktreeId?: string
         compare: {
           baseRef: string
           baseOid: string
@@ -65,7 +66,8 @@ export function registerFilesystemGitDiffHandlers(
                 args.encoding?.guessFileEncoding
               )
             }
-          )
+          ),
+        args.taskFolderWorktreeId
       )
     }
   )
@@ -76,6 +78,7 @@ export function registerFilesystemGitDiffHandlers(
       _event,
       args: {
         worktreePath: string
+        taskFolderWorktreeId?: string
         commitOid: string
         parentOid?: string | null
         filePath: string
@@ -112,7 +115,8 @@ export function registerFilesystemGitDiffHandlers(
                 args.encoding?.guessFileEncoding
               )
             }
-          )
+          ),
+        args.taskFolderWorktreeId
       )
     }
   )

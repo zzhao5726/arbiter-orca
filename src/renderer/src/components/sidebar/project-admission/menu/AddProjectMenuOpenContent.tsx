@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
+import { FolderOpen, FolderTree, Globe, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenuContent,
@@ -11,18 +11,18 @@ import { cn } from '@/lib/class-names'
 import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
-import type {
-  AddProjectMenuAction,
-  AddRepoDialogEntryRequest
-} from '../dialog/add-repo-dialog-types'
+import type { AddRepoDialogEntryRequest } from '../dialog/add-repo-dialog-types'
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
 import { AddProjectHostSubmenu } from './AddProjectHostSubmenu'
-import { launchAddProjectMenuAction } from './launch-add-project-menu-action'
+import {
+  launchAddProjectMenuAction,
+  type ProjectMenuAction
+} from './launch-add-project-menu-action'
 
 const NOOP_SET_STEP = (): void => {}
 
 const ACTION_ITEMS: readonly {
-  action: AddProjectMenuAction
+  action: ProjectMenuAction
   Icon: LucideIcon
   label: (t: Translate) => string
   showShortcut?: boolean
@@ -32,6 +32,11 @@ const ACTION_ITEMS: readonly {
     Icon: FolderOpen,
     label: (t) => t('auto.components.sidebar.AddProjectMenu.browseFolder', 'Browse folder…'),
     showShortcut: true
+  },
+  {
+    action: 'import-aggregate-root',
+    Icon: FolderTree,
+    label: () => '导入聚合根目录（多仓）'
   },
   {
     action: 'clone',
@@ -90,7 +95,7 @@ export function AddProjectMenuOpenContent({
   }, [])
 
   const handleSelectAction = useCallback(
-    (action: AddProjectMenuAction) => {
+    (action: ProjectMenuAction) => {
       const targetHostId = hostSelection.selectedHostId
       if (!targetHostId) {
         return

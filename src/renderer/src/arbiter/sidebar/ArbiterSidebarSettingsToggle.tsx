@@ -1,0 +1,70 @@
+import { useId, useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { useTranslate } from '@/i18n/use-translate'
+import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
+import { useArbiterHostId, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
+
+export function ArbiterSidebarSettingsToggle(): React.JSX.Element {
+  const executionHostId = useArbiterHostId()
+  return <ArbiterHostToggle key={executionHostId} executionHostId={executionHostId} />
+}
+
+export function ArbiterHostToggle({
+  executionHostId,
+  toolbar = false
+}: {
+  executionHostId: ExecutionHostId
+  toolbar?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const id = useId()
+  const snapshot = useArbiterWorkspaceStore(executionHostId)
+  const [saving, setSaving] = useState(false)
+  const disabled = saving || !snapshot
+
+  function update(sidebarEnabled: boolean): void {
+    setSaving(true)
+    void arbiterWorkspaceClient
+      .updateGlobalConfig({ executionHostId, sidebarEnabled })
+      .catch((error) => toast.error(String(error)))
+      .finally(() => setSaving(false))
+  }
+
+  if (toolbar) {
+    return (
+      <Button variant="ghost" size="xs" disabled={disabled} onClick={() => update(false)}>
+        {t('arbiter.sidebar.switchBack', 'Switch to native sidebar')}
+      </Button>
+    )
+  }
+  return (
+    <div className="flex items-center justify-between gap-4 py-3">
+      <div className="min-w-0 space-y-1">
+        <Label htmlFor={id}>{t('arbiter.sidebar.tree', 'Arbiter workspace tree')}</Label>
+        <p className="text-settings-detail text-muted-foreground">
+          {executionHostId.startsWith('ssh:')
+            ? t(
+                'arbiter.sidebar.sshUnsupported',
+                'Direct SSH hosts do not support aggregate workspaces.'
+              )
+            : t(
+                'arbiter.sidebar.treeHint',
+                'Show workspaces, mounted subrepos, and sessions by project in the sidebar on {{host}}.',
+                { host: getTranslatedExecutionHostLabel(executionHostId, t) }
+              )}
+        </p>
+      </div>
+      <Switch
+        id={id}
+        checked={snapshot?.featureFlags.sidebarEnabled ?? false}
+        disabled={disabled}
+        onCheckedChange={update}
+      />
+    </div>
+  )
+}

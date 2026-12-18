@@ -1,0 +1,62 @@
+name: Arbiter macOS 预览版
+
+on:
+  push:
+    branches: [arbiter-orca-workspace-model]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arbiter-macos-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: 安装桌面依赖
+        run: pnpm install --frozen-lockfile --cpu=current,arm64
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: 构建桌面应用和原生组件
+        run: pnpm run build:release
+      - name: 准备运行时
+        run: |
+          node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs darwin-arm64
+          pnpm run ensure:electron-runtime
+          node --input-type=module >> "$GITHUB_ENV" <<'NODE'
+          import { getLocalBuildIdentity } from './config/scripts/desktop-distribution/macos/build-mac-local.mjs'
+          console.log(`ORCA_LOCAL_BUILD_VERSION=${getLocalBuildIdentity().version}`)
+          NODE
+      - name: 打包 Apple Silicon 预览版
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: |
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg --arm64 --config.mac.identity=- --publish never
+          cd dist
+          hdiutil verify orca-macos-arm64.dmg
+          shasum -a 256 orca-macos-arm64.dmg > orca-macos-arm64.dmg.sha256
+      - name: 上传安装包和校验文件
+        uses: actions/upload-artifact@v7
+        with:
+          name: arbiter-orca-macos-arm64-${{ github.sha }}
+          path: |
+            dist/orca-macos-arm64.dmg
+            dist/orca-macos-arm64.dmg.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

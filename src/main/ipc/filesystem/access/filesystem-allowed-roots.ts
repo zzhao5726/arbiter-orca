@@ -1,4 +1,7 @@
 import { isAbsolute, resolve } from 'node:path'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
+import { comparableLocalPath } from '../../../filesystem/comparable-local-path'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
@@ -29,6 +32,13 @@ import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 
 type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
+
+export function isArbiterAggregateRoot(path: string): boolean {
+  const key = comparableLocalPath(path)
+  return Object.values(getArbiterStore().getSnapshot().projects).some(
+    (project) => comparableLocalPath(project.rootPath) === key
+  )
+}
 
 function filterLocalRepos(repos: readonly Repo[]): Repo[] {
   return repos.filter((repo) => !hasRemoteFilesystemOwner(repo))
@@ -129,10 +139,24 @@ export function resolveUnanchoredWorkspaceRoot(
 
 // A broken distro must not hold every file check; the probe keeps running past this and caches.
 const ALLOWED_ROOT_WSL_HOME_DEADLINE_MS = 5_000
+const memberRootSubscriptions = new WeakSet<RuntimeStore>()
 
 /** Async because a root mirrored into WSL needs the distro's home, and a synchronous probe blocks main. */
 export async function getAllowedRoots(store: RuntimeStore): Promise<readonly string[]> {
   const cache = getStoreAllowedRootsCache(store)
+  // Membership changes can preserve taskFolderRoot and bypass the normal root invalidation.
+  if (cache && store.onWorktreeMetaWritten && !memberRootSubscriptions.has(store)) {
+    memberRootSubscriptions.add(store)
+    store.onWorktreeMetaWritten(({ hostId, previous, next }) => {
+      if (
+        hostId === LOCAL_EXECUTION_HOST_ID &&
+        previous?.taskFolderMembers !== next.taskFolderMembers
+      ) {
+        cache.revision++
+        cache.cached = null
+      }
+    })
+  }
   const settings = store.getSettings()
   const platform = process.platform
   const cwd = process.cwd()
@@ -169,6 +193,33 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     ...localProjectMemberRoots,
     ...getLocalTaskFolderRoots(store)
   ]
+  const metadata =
+    store.getAllWorktreeMetaForHost?.(LOCAL_EXECUTION_HOST_ID) ?? store.getAllWorktreeMeta?.() ?? {}
+  for (const [id, meta] of Object.entries(metadata)) {
+    if (
+      !meta.taskFolderMembers ||
+      (meta.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID) ||
+      !localRepoIds.has(getRepoIdFromWorktreeId(id))
+    ) {
+      continue
+    }
+    for (const { checkoutPath } of meta.taskFolderMembers) {
+      if (isAbsolute(checkoutPath)) {
+        roots.push(resolve(checkoutPath))
+      }
+    }
+  }
+  const { projects } = getArbiterStore().getSnapshot()
+  for (const repo of localRepos) {
+    const project = projects[repo.id]
+    if (
+      project?.specHub?.mode === 'main_direct' &&
+      isAbsolute(project.specHub.path) &&
+      comparableLocalPath(project.rootPath) === comparableLocalPath(repo.path)
+    ) {
+      roots.push(resolve(project.specHub.path))
+    }
+  }
   let uncachedWslMirror = false
   let usedDeadlineFallback = false
   const mirroredWslHomes = new Map<string, string>()

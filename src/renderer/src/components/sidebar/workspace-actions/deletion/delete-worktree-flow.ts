@@ -1,3 +1,5 @@
+import { routeArbiterDeletion } from '@/arbiter/sidebar/route-arbiter-deletion'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store/index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -38,6 +40,12 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     }
     return
   }
+  routeArbiterDeletion([target], {}, runNativeBatchDelete, () => runNativeDelete(target))
+}
+
+function runNativeDelete(target: Worktree): void {
+  const state = useAppStore.getState()
+  const worktreeId = target.id
   if (target.isMainWorktree) {
     const repo = findRepoForHost(state.repos, target.repoId, {
       hostId: target.hostId,
@@ -122,19 +130,33 @@ export function runWorktreeBatchDelete(
   options: WorktreeBatchDeleteOptions = {}
 ): boolean {
   const state = useAppStore.getState()
-  const targets = resolveWorktreeBatchDeleteTargets(requestedWorktrees, (worktreeId, hostId) =>
-    getWorktreeOnHostFromState(state, worktreeId, hostId)
+  const targets = resolveWorktreeBatchDeleteTargets(
+    requestedWorktrees,
+    (worktreeId, hostId) => getWorktreeOnHostFromState(state, worktreeId, hostId),
+    { includeMainWorktrees: true }
   )
   if (!targets) {
     showWorkspaceListChangedToast()
     return false
   }
 
-  if (targets.length === 0) {
-    showNoDeletableWorkspacesToast()
+  const deletable = targets.filter((target) => !target.isMainWorktree)
+  if (!deletable.length) {
+    if (targets.length === 1) {
+      routeArbiterDeletion(targets, options, runNativeBatchDelete, showNoDeletableWorkspacesToast)
+    } else {
+      showNoDeletableWorkspacesToast()
+    }
     return false
   }
+  routeArbiterDeletion(deletable, options, runNativeBatchDelete, () =>
+    runNativeBatchDelete(deletable, options)
+  )
+  return true
+}
 
+function runNativeBatchDelete(targets: Worktree[], options: WorktreeBatchDeleteOptions): void {
+  const state = useAppStore.getState()
   for (const target of targets) {
     if (target.hostId) {
       state.clearWorktreeDeleteState(target.id, target.hostId)
@@ -168,7 +190,7 @@ export function runWorktreeBatchDelete(
         options.onDeleted?.(deletedTargets)
       }
     })
-    return true
+    return
   }
 
   if (targets.length === 1) {
@@ -192,7 +214,7 @@ export function runWorktreeBatchDelete(
       ...(options.onDeleted ? { onDeleted: options.onDeleted } : {}),
       ...(options.forceOnConfirm === false ? { forceOnConfirm: false } : {})
     })
-    return true
+    return
   }
 
   state.openModal('delete-worktree', {
@@ -202,5 +224,4 @@ export function runWorktreeBatchDelete(
     ...(options.onDeleted ? { onDeleted: options.onDeleted } : {}),
     ...(options.forceOnConfirm === false ? { forceOnConfirm: false } : {})
   })
-  return true
 }

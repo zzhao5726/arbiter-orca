@@ -5,7 +5,12 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
+import {
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
@@ -56,6 +61,24 @@ function folderMetaWriter(
 
 export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   const writeMeta = folderMetaWriter(store, repo)
+  // Container discovery runs at host binding/import; this synchronous catalog reads its projection.
+  const sidecar =
+    isRepoOnCatalogHost(repo) && !isWslMoveRepoBlocked(repo) ? getArbiterStore() : null
+  const rootId = sidecar?.getSnapshot().projects[repo.id] ? getFolderWorkspaceRootId(repo) : null
+  if (sidecar && rootId && !sidecar.getSnapshot().workspaces[rootId]?.isDefault) {
+    void sidecar
+      .update(({ workspaces }) => {
+        workspaces[rootId] = {
+          repoId: repo.id,
+          worktreeId: rootId,
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          kind: 'virtual',
+          isDefault: true,
+          subRepoMeta: {}
+        }
+      })
+      .catch((error) => console.error('[arbiter] default workspace', rootId, error))
+  }
   const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
@@ -63,14 +86,17 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
     .map((worktreeId) => {
       const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, metadata, ownerCount)
       const ownershipUpdates = getWorkspaceOwnershipUpdates(ownership, existing)
+      const repairDefault =
+        worktreeId === rootId && (existing?.displayName !== '默认' || !existing.displayNameIsPinned)
       const meta =
-        existing?.instanceId && Object.keys(ownershipUpdates).length === 0
+        existing?.instanceId && !repairDefault && Object.keys(ownershipUpdates).length === 0
           ? existing
           : writeMeta(worktreeId, {
               instanceId:
                 existing?.instanceId ?? getFolderWorkspaceInstanceIdentity(repo, worktreeId),
               ...ownershipUpdates,
-              ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
+              ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() }),
+              ...(repairDefault ? { displayName: '默认', displayNameIsPinned: true } : {})
             })
       return mergeFolderWorkspace(repo, worktreeId, meta)
     })

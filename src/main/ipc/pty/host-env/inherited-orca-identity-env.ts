@@ -3,6 +3,7 @@
 // desktop app, Electron serve, orcad, the terminal daemon) is never such a child itself, so any copy it
 // inherited names a terminal or agent of whichever Orca launched it, and a child holding it could pass
 // as that owner terminal.
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../../../shared/arbiter/env'
 import {
   BOT_TOOLS_TOKEN_ENV,
   MCP_TOKEN_ENV,
@@ -40,6 +41,7 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
   'ORCA_WORKSPACE_ID',
   'ORCA_PROJECT_GROUP_ID',
   'ORCA_WORKSPACE_ROOT',
+  ...ARBITER_WORKSPACE_TERMINAL_ENV_KEYS,
   BOT_TOOLS_TOKEN_ENV,
   MCP_TOKEN_ENV,
   ...REMOTE_RUNTIME_SELECTOR_ENV_KEYS,

@@ -95,6 +95,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   relayHostRowsChanged: 'drop',
   settingsChanged: 'drop',
   workspaceViewChanged: 'drop',
+  arbiterWorkspacesChanged: 'drop',
   automationsChanged: 'drop',
   agentCliUpdateFinished: 'drop',
   mcpServersChanged: 'drop',

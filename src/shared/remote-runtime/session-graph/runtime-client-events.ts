@@ -1,3 +1,4 @@
+import type { ArbiterWorkspacesChanged } from '../../arbiter/types'
 import type { BotChangeScope } from '../../bots/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'
@@ -22,6 +23,7 @@ export type RuntimeClientEvent =
       acknowledgement: NotificationAttentionAcknowledgement
     }
   | { type: 'reposChanged' }
+  | ({ type: 'arbiterWorkspacesChanged' } & ArbiterWorkspacesChanged)
   | { type: 'botQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatCiResultLinesChanged'; ciResultLines: boolean }

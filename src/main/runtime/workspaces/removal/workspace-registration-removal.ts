@@ -1,3 +1,6 @@
+import { getLocalWorkspaceForRemoval } from '../../../arbiter/folder-removal'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
+import { withWorktreeMutex } from '../../../arbiter/worktree-mutex'
 import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
@@ -46,6 +49,7 @@ type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
     | 'invalidateResolvedWorktreeCache'
     | 'invalidateWorktreeScanCacheForRepo'
     | 'notifyWorktreesChanged'
+    | 'notifyArbiterWorkspacesChanged'
   >
 
 export async function removeOrphanOrFolderWorktree({
@@ -140,6 +144,36 @@ export async function removeOrphanOrFolderWorktree({
   const existingMeta =
     readWorktreeMetaForRepo(store, removalTarget.id, repo) ??
     store.getWorktreeMeta(removalTarget.id)
+  if (removalHostId === 'local') {
+    const worktreeId = removalTarget.id
+    const workspace = await getLocalWorkspaceForRemoval(repo, worktreeId, existingMeta)
+    if (workspace?.kind === 'virtual') {
+      const sidecar = getArbiterStore()
+      return withWorktreeMutex(removalHostId, repo.id, async () => {
+        if (sidecar.getSnapshot().workspaces[worktreeId]?.isDefault !== false) {
+          throw new Error('虚拟空间已变更，请刷新后重试')
+        }
+        await beforeCallerStop?.({})
+        await teardownFolderWorkspacePtys(
+          {
+            runtime,
+            getLocalProvider: () => runtime.getLocalProvider(),
+            onPtyStopped: runtime.onPtyStopped
+          },
+          worktreeId,
+          null
+        )
+        await runtime.removeWorktreeMetadataAndHistory(store, worktreeId, removalHostId)
+        await sidecar.update((draft) => {
+          delete draft.workspaces[worktreeId]
+        })
+        runtime.invalidateResolvedWorktreeCache()
+        runtime.notifyWorktreesChanged(repo.id)
+        runtime.notifyArbiterWorkspacesChanged({ repoId: repo.id, worktreeId })
+        return {}
+      })
+    }
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,

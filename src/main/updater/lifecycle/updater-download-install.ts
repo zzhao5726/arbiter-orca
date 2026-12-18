@@ -1,10 +1,16 @@
 import { app } from 'electron'
+import { rm } from 'node:fs/promises'
 import {
   beginMacUpdateDownload,
   deferMacQuitUntilInstallerReady,
   isMacInstallRequested,
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
+import {
+  downloadAndStageMacAdhocUpdate,
+  isMacAdhocSelfUpdateMode
+} from '../mac-install/mac-adhoc-self-updater'
+import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import type {
@@ -249,6 +255,39 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         return
       }
       try {
+        const useMacAdhocSelfUpdater = !localBuildDownload && (await isMacAdhocSelfUpdateMode())
+        if (useMacAdhocSelfUpdater) {
+          const feedUrl = this.pinnedReleaseFeedUrl ?? getReleaseDownloadUrl(`v${version}`)
+          const staged = await downloadAndStageMacAdhocUpdate({
+            feedUrl,
+            version,
+            onProgress: (percent) => {
+              this.sendStatus({
+                state: 'downloading',
+                percent,
+                version,
+                ...(required ? this.requiredUpdateStatusFields() : {})
+              })
+            }
+          })
+          if (this.holdUpdateForTeamPolicy(version) || this.availableVersion !== version) {
+            this.downloadInFlight = false
+            void rm(staged.updateDir, { recursive: true, force: true }).catch(() => {})
+            return
+          }
+          this.stagedMacAdhocUpdate = staged
+          this.downloadInFlight = false
+          this.publishDownloadStatus({
+            state: 'downloaded',
+            version,
+            releaseUrl: this.getKnownReleaseUrl()
+          })
+          return
+        }
+        // Prepare before download because Squirrel stages on completion unless staging is deferred to install.
+        if (!this.isMacStagingDeferredToInstall()) {
+          await prepareThisProcessShipItStaging()
+        }
         prepareElectronUpdaterProxySession()
         await this.getAutoUpdater().downloadUpdate()
       } catch (err) {
@@ -264,15 +303,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         }
       }
     }
-    // Prepare before download because Squirrel stages on completion unless staging is deferred to install.
-    const preparingStaging = this.isMacStagingDeferredToInstall()
-      ? null
-      : prepareThisProcessShipItStaging()
-    if (preparingStaging) {
-      void preparingStaging.then(startDownload)
-    } else {
-      void startDownload()
-    }
+    void startDownload()
   }
 
   protected isQuittingForUpdate(): boolean {

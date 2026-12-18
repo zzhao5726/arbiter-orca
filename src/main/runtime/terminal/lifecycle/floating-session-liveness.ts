@@ -132,6 +132,9 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.forgetAgyInvocation(ptyId)
     this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
     this.terminalIdentity.removePty(ptyId)
+    if (pty && processDeathCertified) {
+      this.emitAnyPtyExit(pty)
+    }
     this.pendingPtyHandleReplacementFences.delete(ptyId)
     this.recentPtyOutputById.delete(ptyId)
     this.launchComposerReadyByPtyId.delete(ptyId)

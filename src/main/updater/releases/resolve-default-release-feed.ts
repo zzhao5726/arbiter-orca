@@ -181,6 +181,9 @@ export async function resolveDefaultReleaseFeed(
     return { kind: 'not-available', delayedUpdate }
   }
   if (!stableTag) {
+    if (releaseTagsResult.state === 'no-newer') {
+      return { kind: 'not-available', delayedUpdate }
+    }
     throw new ReleaseFeedPreflightError(
       'manifest-unavailable',
       'default',

@@ -31,6 +31,9 @@ export async function readWorktreeGitUnlessWslStopped<T>(
     const member = taskFolderWorktreeId
       ? findCompanionGitMember(store, taskFolderWorktreeId, requestedPath)
       : undefined
+    if (taskFolderWorktreeId !== undefined && !member) {
+      throw new Error('Companion repository not found in this workspace')
+    }
     const worktreePath = member
       ? member.checkoutPath
       : await resolveRegisteredWorktreePath(requestedPath, store)

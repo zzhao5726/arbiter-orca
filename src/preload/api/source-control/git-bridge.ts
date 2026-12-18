@@ -1,7 +1,6 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
-import type { GitInspectionApi } from './git-inspection-api'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -105,7 +104,7 @@ export const gitApi = {
   ): Promise<ContinueRebaseResult> => ipcRenderer.invoke('git:continueRebase', args),
   rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
     ipcRenderer.invoke('git:rebaseAutoStash', args),
-  diff: (args: Parameters<GitInspectionApi['diff']>[0]) => ipcRenderer.invoke('git:diff', args),
+  diff: (args) => ipcRenderer.invoke('git:diff', args),
   branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>
@@ -154,10 +153,8 @@ export const gitApi = {
     baseRef: string
     connectionId?: string
   }): Promise<RebaseFromBaseResult> => ipcRenderer.invoke('git:rebaseFromBase', args),
-  branchDiff: (args: Parameters<GitInspectionApi['branchDiff']>[0]) =>
-    ipcRenderer.invoke('git:branchDiff', args),
-  commitDiff: (args: Parameters<GitInspectionApi['commitDiff']>[0]) =>
-    ipcRenderer.invoke('git:commitDiff', args),
+  branchDiff: (args) => ipcRenderer.invoke('git:branchDiff', args),
+  commitDiff: (args) => ipcRenderer.invoke('git:commitDiff', args),
   commit: (args: {
     worktreePath: string
     message: string

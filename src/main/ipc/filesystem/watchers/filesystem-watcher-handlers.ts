@@ -17,6 +17,10 @@ export function registerFilesystemWatcherHandlers(): void {
       if (args.connectionId) {
         return undefined
       }
+      const { isArbiterAggregateRoot } = await import('../access/filesystem-allowed-roots')
+      if (isArbiterAggregateRoot(args.worktreePath)) {
+        return 'unavailable'
+      }
       // Reopen for post-shutdown attachment; older callers retain the retired generation.
       watcherLifecycleState.localWatchersClosed = false
       localSubscriptionModule ??= await import('./filesystem-watcher-local-subscription')

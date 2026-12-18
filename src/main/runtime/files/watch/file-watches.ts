@@ -22,6 +22,7 @@ import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { resolveAuthorizedPath } from '../../../ipc/filesystem/access/filesystem-auth'
+import { isArbiterAggregateRoot } from '../../../ipc/filesystem/access/filesystem-allowed-roots'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
@@ -78,7 +79,7 @@ export class RuntimeFileWatches {
         }
         // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
         // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
-        if (await findWslHostWindowsDrivePath(rootPath)) {
+        if (isArbiterAggregateRoot(rootPath) || (await findWslHostWindowsDrivePath(rootPath))) {
           return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
         if (process.platform === 'win32') {

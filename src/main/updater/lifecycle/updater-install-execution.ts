@@ -7,6 +7,7 @@ import {
   isMacInstallerReady,
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
+import { finishMacAdhocInstall } from '../mac-install/mac-adhoc-self-updater'
 import { getMacUpdateRunningInstances } from '../mac-install/macos-update-running-instances'
 import { commitServeSupervisorPark } from './serve-supervisor-install-park'
 import { armUpdateInstallExitWatchdog } from '../update-install-exit-watchdog'
@@ -159,6 +160,12 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = this.updateInstallMode === 'supervised-headless-serve'
+        if (this.stagedMacAdhocUpdate?.version === pendingVersion) {
+          const commit = (): void => this.commitInFlightInstall()
+          await finishMacAdhocInstall(this.stagedMacAdhocUpdate, !supervisorOwnsRelaunch, commit)
+          this.stagedMacAdhocUpdate = null
+          return
+        }
         const silent = trigger !== 'manual' || supervisorOwnsRelaunch
         runWithLaunchPath(() =>
           this.getAutoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch)
@@ -248,6 +255,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
   protected isMacStagingDeferredToInstall(): boolean {
     return (
       process.platform === 'darwin' &&
+      this.stagedMacAdhocUpdate === null &&
       (this.macTeamDownloadDeferred || this.updateInstallMode === 'supervised-headless-serve')
     )
   }

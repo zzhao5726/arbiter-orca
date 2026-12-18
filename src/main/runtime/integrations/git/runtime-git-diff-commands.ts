@@ -28,9 +28,10 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     oldPath?: string,
-    encoding?: GitDiffEncodingOptions
+    encoding?: GitDiffEncodingOptions,
+    taskFolderWorktreeId?: string
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, taskFolderWorktreeId)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
@@ -66,9 +67,10 @@ export class RuntimeGitDiffCommands {
     filePath: string,
     oldPath?: string,
     maxContentBytes?: number,
-    encoding?: GitDiffEncodingOptions
+    encoding?: GitDiffEncodingOptions,
+    taskFolderWorktreeId?: string
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, taskFolderWorktreeId)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     requireLocalRuntimeGitRoute(target)
@@ -96,9 +98,10 @@ export class RuntimeGitDiffCommands {
     worktreeSelector: string,
     args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string },
     maxContentBytes?: number,
-    encoding?: GitDiffEncodingOptions
+    encoding?: GitDiffEncodingOptions,
+    taskFolderWorktreeId?: string
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, taskFolderWorktreeId)
     const relativePath = normalizeRuntimeRelativePath(args.filePath)
     const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
     return assertGitDiffWithinTransportBudget(

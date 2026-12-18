@@ -107,6 +107,7 @@ function handleRuntimeClientEventResponse(
     flushSleepDrops()
     onReady?.()
     const hostId = toRuntimeExecutionHostId(environmentId)
+    onEvent({ type: 'arbiterWorkspacesChanged' })
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
@@ -174,6 +175,7 @@ function isRuntimeClientEvent(
     message.type === 'nativeChatLaunchDraftResolved' ||
     message.type === 'terminalSideEffects' ||
     message.type === 'sshStateChanged' ||
+    message.type === 'arbiterWorkspacesChanged' ||
     message.type === 'automationsChanged' ||
     message.type === 'browserProfilesChanged' ||
     message.type === 'linearLinkedIssueUpdated' ||

@@ -1,13 +1,4 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  FolderPlus,
-  Layers,
-  Plus,
-  RefreshCw,
-  Settings,
-  Terminal
-} from 'lucide-react'
+import { FolderPlus, Layers, Plus, RefreshCw, Settings, Terminal } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import WorktreeCardAgents from '@/components/sidebar/workspace-card/activity/WorktreeCardAgents'
@@ -15,14 +6,12 @@ import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCa
 import { openHeaderCreateComposer } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import { getWorktreeOptionId } from '@/components/sidebar/worktree-list/rows/option-dom'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { ArbiterAggregateProject, ExecutionHostId } from '../../../../shared/arbiter/types'
-import { getExecutionHostLabel } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -35,12 +24,21 @@ import {
 } from '../runtime/arbiter-workspace-client'
 import { getArbiterSnapshot, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
 import { ArbiterPhysicalWorkspaceSubRepos } from './ArbiterPhysicalWorkspaceSubRepos'
+import { ArbiterProjectHeaderRow, type ArbiterProjectHeaderAction } from './ArbiterProjectHeaderRow'
 
 type Props = {
+  sectionKey: string
   executionHostId: ExecutionHostId
   repo: Repo
   rows: WorktreeRow[]
   collapsed: boolean
+  canReorder: boolean
+  isDragging: boolean
+  dropPosition: 'before' | 'after' | null
+  onDragStartProject: (key: string) => void
+  onDragOverProject: (key: string, position: 'before' | 'after') => void
+  onDropProject: (key: string, position: 'before' | 'after') => void
+  onDragEndProject: () => void
   onToggle: () => void
   activeKey?: string
   onSelect: (worktree: Worktree) => void
@@ -62,10 +60,18 @@ async function runProjectAction(
 }
 
 export function ArbiterAggregateProjectSection({
+  sectionKey,
   executionHostId,
   repo,
   rows,
   collapsed,
+  canReorder,
+  isDragging,
+  dropPosition,
+  onDragStartProject,
+  onDragOverProject,
+  onDropProject,
+  onDragEndProject,
   onToggle,
   activeKey,
   onSelect,
@@ -102,7 +108,14 @@ export function ArbiterAggregateProjectSection({
 
   const [dialog, setDialog] = useState<'virtual' | 'physical' | 'settings' | null>(null)
   const close = (): void => setDialog(null)
-  const actions = project
+  const openRemoveProject = (): void => {
+    appStoreActions.openModal('confirm-remove-folder', {
+      repoId: repo.id,
+      displayName: repo.displayName,
+      hostId: executionHostId
+    })
+  }
+  const actions: ArbiterProjectHeaderAction[] = project
     ? [
         {
           label: t('arbiter.project.newVirtual', 'New virtual space'),
@@ -125,7 +138,8 @@ export function ArbiterAggregateProjectSection({
         {
           label: t('arbiter.project.settings', 'Aggregate project settings'),
           icon: Settings,
-          open: () => setDialog('settings')
+          open: () => setDialog('settings'),
+          disabled: false
         }
       ]
     : [
@@ -139,45 +153,23 @@ export function ArbiterAggregateProjectSection({
 
   return (
     <div role="group" aria-label={repo.displayName}>
-      <div className="flex items-center gap-0.5">
-        <Button
-          variant="ghost-inset"
-          size="sm"
-          className="min-w-0 flex-1 justify-start"
-          aria-expanded={!collapsed}
-          onClick={onToggle}
-        >
-          {collapsed ? <ChevronRight /> : <ChevronDown />}
-          <span className="truncate">{repo.displayName}</span>
-          {executionHostId !== 'local' && (
-            <span className="truncate text-xs text-muted-foreground">
-              {getExecutionHostLabel(executionHostId)}
-            </span>
-          )}
-        </Button>
-        {actions.map(({ label, open, icon: Icon, disabled }) => (
-          <Tooltip key={label}>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon-xs"
-                variant="ghost-inset"
-                aria-label={label}
-                disabled={disabled}
-                onClick={open}
-              >
-                <Icon
-                  className={
-                    Icon === RefreshCw && refreshing ? 'motion-safe:animate-spin' : undefined
-                  }
-                />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {label}
-            </TooltipContent>
-          </Tooltip>
-        ))}
-      </div>
+      <ArbiterProjectHeaderRow
+        sectionKey={sectionKey}
+        executionHostId={executionHostId}
+        repo={repo}
+        collapsed={collapsed}
+        refreshing={refreshing}
+        canReorder={canReorder}
+        isDragging={isDragging}
+        dropPosition={dropPosition}
+        actions={actions}
+        onToggle={onToggle}
+        onRemoveProject={openRemoveProject}
+        onDragStartProject={onDragStartProject}
+        onDragOverProject={onDragOverProject}
+        onDropProject={onDropProject}
+        onDragEndProject={onDragEndProject}
+      />
       {!collapsed &&
         rows.map(({ worktree, rowKey, sectionKey }) => {
           const workspace = project && snapshot?.workspaces[worktree.id]
@@ -241,6 +233,7 @@ export function ArbiterAggregateProjectSection({
           project={project}
           executionHostId={executionHostId}
           onClose={close}
+          onRemoveProject={openRemoveProject}
         />
       )}
       {project && dialog === 'physical' && (

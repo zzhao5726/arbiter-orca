@@ -1,7 +1,13 @@
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import type { ArbiterWorkspacesChanged } from '../../../shared/arbiter/types'
+import { getArbiterStore } from '../../arbiter/arbiter-workspace-store'
+import { withWorktreeMutex } from '../../arbiter/worktree-mutex'
 import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
@@ -28,6 +34,7 @@ type RuntimeRepositorySettingsDependencies = {
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
   notifyWorktreesChanged: (repoId: string, options: { invalidateGitScans: false }) => void
+  notifyArbiterWorkspacesChanged?: (payload?: ArbiterWorkspacesChanged) => void
 }
 
 type RepositoryUpdates = Partial<
@@ -220,6 +227,28 @@ export class RuntimeRepositorySettingsController {
       await stopProjectTerminals(teardownStops('project-removal', 'structured-chat'))
     } finally {
       removalSettled()
+    }
+    if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+      try {
+        const sidecar = getArbiterStore()
+        const snapshot = sidecar.getSnapshot()
+        const hasWorkspaces = Object.values(snapshot.workspaces).some((ws) => ws.repoId === repo.id)
+        if (snapshot.projects[repo.id] || hasWorkspaces) {
+          await withWorktreeMutex(LOCAL_EXECUTION_HOST_ID, repo.id, async () => {
+            await sidecar.update((draft) => {
+              delete draft.projects[repo.id]
+              for (const [worktreeId, workspace] of Object.entries(draft.workspaces)) {
+                if (workspace.repoId === repo.id) {
+                  delete draft.workspaces[worktreeId]
+                }
+              }
+            })
+          })
+          this.deps.notifyArbiterWorkspacesChanged?.({ repoId: repo.id })
+        }
+      } catch (error) {
+        console.warn('[arbiter] failed to clean sidecar on project removal', repo.id, error)
+      }
     }
     this.deps.forgetTerminalTopology(repo.id)
     this.deps.invalidateResolvedWorktrees()

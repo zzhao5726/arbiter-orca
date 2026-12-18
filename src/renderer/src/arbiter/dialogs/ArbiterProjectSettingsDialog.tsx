@@ -37,6 +37,7 @@ type Props = {
   executionHostId: ExecutionHostId
   project: ArbiterAggregateProject
   onClose: () => void
+  onRemoveProject?: () => void
 }
 
 function nonEmptyEntries(values: Record<string, string>): Record<string, string> {
@@ -48,7 +49,8 @@ function nonEmptyEntries(values: Record<string, string>): Record<string, string>
 export function ArbiterProjectSettingsDialog({
   executionHostId,
   project,
-  onClose
+  onClose,
+  onRemoveProject
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const slugPlaceholder = t('arbiter.config.slug', '{slug}')
@@ -285,7 +287,23 @@ export function ArbiterProjectSettingsDialog({
           </fieldset>
           {error && <DialogError>{error}</DialogError>}
           <DialogFooter
-            start={busy && <DelayedLoadingStatus label={t('arbiter.config.saving', 'Saving…')} />}
+            start={
+              busy ? (
+                <DelayedLoadingStatus label={t('arbiter.config.saving', 'Saving…')} />
+              ) : onRemoveProject ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => {
+                    onClose()
+                    onRemoveProject()
+                  }}
+                >
+                  {t('arbiter.project.remove', 'Remove project')}
+                </Button>
+              ) : undefined
+            }
           >
             <DialogCancel variant="ghost">{t('arbiter.config.cancel', 'Cancel')}</DialogCancel>
             <Button type="submit" disabled={busy}>

@@ -27,6 +27,9 @@ import type { AppState } from '@/store/types'
 import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-path'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { importArbiterRootPath } from '@/arbiter/runtime/arbiter-workspace-client'
+import { isArbiterSidebarEnabledForHost } from '@/arbiter/store/use-arbiter-workspace-store'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
@@ -190,6 +193,17 @@ export function useSidebarProjectDrop(): {
                   'Drop a folder to add it as a project.'
                 )
               )
+              return
+            }
+            if (
+              route.kind === 'local' &&
+              (await isArbiterSidebarEnabledForHost(LOCAL_EXECUTION_HOST_ID))
+            ) {
+              await importArbiterRootPath(LOCAL_EXECUTION_HOST_ID, route.path)
+              return
+            }
+            if (route.kind === 'wsl-host' && (await isArbiterSidebarEnabledForHost(route.hostId))) {
+              await importArbiterRootPath(route.hostId, route.linuxPath)
               return
             }
             openModal(

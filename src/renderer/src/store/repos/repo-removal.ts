@@ -1,3 +1,4 @@
+import { emitArbiterWorkspacesChanged } from '@/arbiter/runtime/arbiter-workspace-client'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
@@ -256,6 +257,9 @@ export function createRemoveProjectBody(
               : {})
           }
         })
+        if (!ownerHostId.startsWith('ssh:')) {
+          emitArbiterWorkspacesChanged({ executionHostId: ownerHostId, repoId: projectId })
+        }
       } catch (err) {
         console.error('Failed to remove repo:', err)
         // Why: bulk and background callers aggregate their own failures, so only opted-in single-project entry points toast (#11994).

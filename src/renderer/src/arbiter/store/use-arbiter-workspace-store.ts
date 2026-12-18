@@ -69,6 +69,25 @@ export function getArbiterSnapshot(executionHostId: ExecutionHostId): ArbiterSna
   return hostId ? (stores.get(hostId)?.snapshot ?? null) : null
 }
 
+export async function isArbiterSidebarEnabledForHost(
+  executionHostId: ExecutionHostId | null | undefined
+): Promise<boolean> {
+  const hostId = canonicalExecutionHostId(executionHostId)
+  if (!hostId || hostId.startsWith('ssh:')) {
+    return false
+  }
+  const cached = getArbiterSnapshot(hostId)
+  if (cached) {
+    return cached.featureFlags.sidebarEnabled
+  }
+  try {
+    const snapshot = await arbiterWorkspaceClient.getSnapshot({ executionHostId: hostId })
+    return snapshot.featureFlags.sidebarEnabled
+  } catch {
+    return false
+  }
+}
+
 function createStore(executionHostId: ExecutionHostId): HostStore {
   let reading = false
   let pending = false

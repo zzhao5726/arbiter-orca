@@ -1,4 +1,5 @@
 import { importArbiterRoot } from '@/arbiter/runtime/arbiter-workspace-client'
+import { isArbiterSidebarEnabledForHost } from '@/arbiter/store/use-arbiter-workspace-store'
 import { useAppStore } from '@/store/index'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-server-directory-browser'
@@ -14,7 +15,7 @@ import type {
 } from '../dialog/add-repo-dialog-types'
 import { pickWslHostFolder } from '../host-selection/add-repo-wsl-host-folder-picker'
 
-export type ProjectMenuAction = AddProjectMenuAction | 'import-aggregate-root'
+export type ProjectMenuAction = AddProjectMenuAction
 
 let nextEntryRequestId = 1
 
@@ -34,15 +35,17 @@ export async function launchAddProjectMenuAction({
   if (!hostId) {
     return
   }
-  if (action === 'import-aggregate-root') {
-    return importArbiterRoot(hostId)
-  }
   if (action === 'clone') {
     onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'clone', hostId })
     return
   }
   if (action === 'create') {
     onOpenEntryRequest({ id: allocateEntryRequestId(), kind: 'create', hostId })
+    return
+  }
+
+  if (await isArbiterSidebarEnabledForHost(hostId)) {
+    await importArbiterRoot(hostId)
     return
   }
 

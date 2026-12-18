@@ -239,17 +239,15 @@ jobs:
                 --target "$GITHUB_SHA" \
                 --title "Arbiter Orca ${TAG}" \
                 --notes-file "$notes_file" \
-                --draft \
-                --prerelease
+                --draft
             else
               gh release create "$TAG" \
                 --repo "$GITHUB_REPOSITORY" \
                 --target "$GITHUB_SHA" \
                 --title "Arbiter Orca ${TAG}" \
                 --generate-notes \
-                --draft \
-                --prerelease
+                --draft
             fi
           fi
           gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

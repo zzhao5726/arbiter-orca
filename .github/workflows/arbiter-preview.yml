@@ -3,13 +3,17 @@ name: Arbiter 预览版
 on:
   push:
     branches: [release]
+    paths-ignore:
+      - 'openspec/**'
+      - 'docs/**'
+      - 'AGENTS.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: arbiter-macos-preview-${{ github.ref }}
+  group: arbiter-preview-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

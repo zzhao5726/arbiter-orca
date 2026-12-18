@@ -35606,6 +35606,8 @@
       "newPhysical": "新建物理工作区",
       "refresh": "刷新源仓和工作区容器",
       "settings": "聚合项目设置",
+      "moreActions": "更多项目操作",
+      "remove": "移除项目",
       "newWorkspace": "新建工作区",
       "newVirtual": "新建虚拟空间",
       "newVirtualHint": "在聚合根目录下创建独立的终端与智能体会话空间，不检出子仓工作树。",

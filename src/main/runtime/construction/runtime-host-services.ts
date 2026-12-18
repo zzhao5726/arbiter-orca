@@ -321,7 +321,8 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
-    notifyWorktreesChanged: (repoId, options) => this.notifyWorktreesChanged(repoId, options)
+    notifyWorktreesChanged: (repoId, options) => this.notifyWorktreesChanged(repoId, options),
+    notifyArbiterWorkspacesChanged: (payload) => this.notifyArbiterWorkspacesChanged(payload)
   })
 
   protected readonly repositorySparsePresets = new Lazy.LazyRuntimeRepositorySparsePresets({

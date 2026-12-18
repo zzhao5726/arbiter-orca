@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { importArbiterRootPath } from '@/arbiter/runtime/arbiter-workspace-client'
+import { isArbiterSidebarEnabledForHost } from '@/arbiter/store/use-arbiter-workspace-store'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -17,7 +19,10 @@ import {
   resolveAddRepoRuntimeTarget,
   worktreeRefreshOptions
 } from '../host-selection/add-repo-runtime-owner'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   readWslHostWindowsDriveRefusal,
   type WslHostWindowsDriveRefusal
@@ -175,6 +180,16 @@ export function useCreateRepo(
           }
           await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
         } else {
+          const targetHostId = ownerOptions.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+          if (await isArbiterSidebarEnabledForHost(targetHostId)) {
+            await importArbiterRootPath(targetHostId, repo.path)
+            if (!isCurrent()) {
+              return
+            }
+            await markOnboardingProjectAdded('addedFolder')
+            closeModal()
+            return
+          }
           // Folder projects activate their synthetic root before close, matching the add-folder path.
           await (ownerOptions.executionHostId
             ? fetchWorktrees(repo.id, {

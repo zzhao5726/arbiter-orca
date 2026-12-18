@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
@@ -172,7 +174,29 @@ export function registerArbiterRootPicker(picker: RootPicker): () => void {
   }
 }
 
-export async function importArbiterRoot(executionHostId: ExecutionHostId): Promise<void> {
+export async function importArbiterRootPath(
+  executionHostId: ExecutionHostId,
+  rootPath: string
+): Promise<void> {
+  const host = resolveHost(executionHostId)
+  const runtimeEnvironmentId = host.kind === 'runtime' ? host.environmentId : null
+  const loadingId = toast.loading(
+    translate('arbiter.sidebar.importing', 'Importing aggregate project')
+  )
+  try {
+    const { repoId } = await arbiterWorkspaceClient.importAggregateRoot({
+      executionHostId,
+      rootPath
+    })
+    emitArbiterWorkspacesChanged({ executionHostId, repoId })
+    await appStoreActions.fetchRepos({ runtimeEnvironmentId, throwOnError: true })
+    await appStoreActions.fetchWorktrees(repoId, { executionHostId, forceFresh: true })
+  } finally {
+    toast.dismiss(loadingId)
+  }
+}
+
+export async function importArbiterRoot(executionHostId: ExecutionHostId): Promise<boolean> {
   const host = resolveHost(executionHostId)
   const runtimeEnvironmentId = host.kind === 'runtime' ? host.environmentId : null
   let rootPath: string | null
@@ -185,10 +209,8 @@ export async function importArbiterRoot(executionHostId: ExecutionHostId): Promi
     rootPath = await window.api.shell.pickDirectory({})
   }
   if (!rootPath) {
-    return
+    return false
   }
-  const { repoId } = await arbiterWorkspaceClient.importAggregateRoot({ executionHostId, rootPath })
-  emitArbiterWorkspacesChanged({ executionHostId, repoId })
-  await appStoreActions.fetchRepos({ runtimeEnvironmentId, throwOnError: true })
-  await appStoreActions.fetchWorktrees(repoId, { executionHostId, forceFresh: true })
+  await importArbiterRootPath(executionHostId, rootPath)
+  return true
 }

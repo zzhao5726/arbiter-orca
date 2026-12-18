@@ -1,6 +1,8 @@
+import { FolderTree } from 'lucide-react'
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +17,39 @@ import { useArbiterHostId, useArbiterWorkspaceStore } from '../store/use-arbiter
 export function ArbiterSidebarSettingsToggle(): React.JSX.Element {
   const executionHostId = useArbiterHostId()
   return <ArbiterHostToggle key={executionHostId} executionHostId={executionHostId} />
+}
+
+export function ArbiterSidebarMenuItem(): React.JSX.Element | null {
+  const t = useTranslate()
+  const executionHostId = useArbiterHostId()
+  const snapshot = useArbiterWorkspaceStore(executionHostId)
+  const [saving, setSaving] = useState(false)
+  if (executionHostId.startsWith('ssh:')) {
+    return null
+  }
+  const enabled = snapshot?.featureFlags.sidebarEnabled ?? false
+  const disabled = saving || !snapshot
+  const toggle = (): void => {
+    setSaving(true)
+    void arbiterWorkspaceClient
+      .updateGlobalConfig({ executionHostId, sidebarEnabled: !enabled })
+      .then(() => {
+        emitArbiterWorkspacesChanged({ executionHostId })
+      })
+      .catch((error) => toast.error(String(error)))
+      .finally(() => setSaving(false))
+  }
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem disabled={disabled} onSelect={toggle}>
+        <FolderTree className="size-3.5" />
+        {enabled
+          ? t('arbiter.sidebar.switchBack', 'Switch to native sidebar')
+          : t('arbiter.sidebar.switchToArbiter', 'Switch to Arbiter sidebar')}
+      </DropdownMenuItem>
+    </>
+  )
 }
 
 export function ArbiterHostToggle({

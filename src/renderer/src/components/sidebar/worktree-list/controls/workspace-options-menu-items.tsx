@@ -43,6 +43,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
+import { ArbiterSidebarMenuItem } from '@/arbiter/sidebar/ArbiterSidebarSettingsToggle'
 import {
   WORKTREE_CARD_STYLES,
   isWorktreeCardStyle,
@@ -303,6 +304,7 @@ export function WorkspaceOptionsMenuItems({
           )}
         </Fragment>
       ))}
+      {!projectScoped && <ArbiterSidebarMenuItem />}
     </>
   )
 }

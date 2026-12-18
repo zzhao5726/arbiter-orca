@@ -15,6 +15,7 @@ import type { AddRepoDialogEntryRequest } from '../project-admission/dialog/add-
 import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
+import { useEnabledHost } from '@/arbiter/sidebar/ArbiterSidebarHosts'
 import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({
@@ -129,6 +130,7 @@ export function SidebarHeaderActions({
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
+  const arbiterEnabled = Boolean(useEnabledHost())
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open
@@ -175,7 +177,14 @@ export function SidebarHeaderActions({
       {inboxShowing ? null : (
         <>
           {/* The activity view lists agents, not projects. */}
-          {hideAddProject || agentsViewActive ? null : (
+          {hideAddProject || agentsViewActive ? null : arbiterEnabled ? (
+            <div className="flex shrink-0 items-center">
+              <AddProjectButton
+                preserveWorkspaceBoardOpen
+                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
+              />
+            </div>
+          ) : (
             <div className={cn('flex shrink-0 items-center', reveal)}>
               <AddProjectButton
                 preserveWorkspaceBoardOpen
@@ -183,14 +192,22 @@ export function SidebarHeaderActions({
               />
             </div>
           )}
-          <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
-            {activityBell}
-            <NewWorkspaceButton
-              preserveWorkspaceBoardOpen
-              projectScoped={projectScoped}
-              windowScoped={windowScoped}
-            />
-          </div>
+          {arbiterEnabled ? (
+            activityBell ? (
+              <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
+                {activityBell}
+              </div>
+            ) : null
+          ) : (
+            <div className="relative -mr-2 flex shrink-0 items-center gap-0.5 bg-worktree-sidebar pr-2">
+              {activityBell}
+              <NewWorkspaceButton
+                preserveWorkspaceBoardOpen
+                projectScoped={projectScoped}
+                windowScoped={windowScoped}
+              />
+            </div>
+          )}
         </>
       )}
     </div>

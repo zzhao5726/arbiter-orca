@@ -1,6 +1,4 @@
-import { FolderInput } from 'lucide-react'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWindowSidebarFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
 import { useAgentSendTargetWorktreeId } from '@/components/sidebar/worktree-list/listing/use-agent-send-target'
@@ -13,15 +11,14 @@ import { getWorktreeOptionId } from '@/components/sidebar/worktree-list/rows/opt
 import { useWorktreeViewportKeyboardNavigation } from '@/components/sidebar/worktree-list/viewport/use-keyboard-navigation'
 import type { VirtualizedWorktreeViewportProps } from '@/components/sidebar/worktree-list/viewport/viewport-props'
 import { Button } from '@/components/ui/button'
-import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { findAmbiguousWorktreeIds } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
+import { appStoreActions } from '@/store/actions'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostIdOrDefault,
-  type ExecutionHostId,
   getWorktreeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isRepoHiddenFromProjects } from '../../../../shared/project/catalog/hidden-projects'
@@ -34,22 +31,20 @@ import {
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { importArbiterRoot } from '../runtime/arbiter-workspace-client'
 import {
   useArbiterCatalogHostId,
   useArbiterProjectSnapshots
 } from '../store/use-arbiter-workspace-store'
 import { ArbiterAggregateProjectSection } from './ArbiterAggregateProjectSection'
-import { ArbiterHostToggle } from './ArbiterSidebarSettingsToggle'
 
-export function ArbiterSidebarShell({
-  executionHostId
-}: {
-  executionHostId: ExecutionHostId
-}): React.JSX.Element {
+export function ArbiterSidebarShell(): React.JSX.Element {
   const t = useTranslate()
-  const [importing, setImporting] = useState(false)
   const [collapsed, setCollapsed] = useState(() => new Set<string>())
+  const [draggedKey, setDraggedKey] = useState<string | null>(null)
+  const [dropIndicator, setDropIndicator] = useState<{
+    key: string
+    position: 'before' | 'after'
+  } | null>(null)
   const repos = useAppStoreKey('repos')
   const repoMap = useRepoMap()
   const allWorktrees = useAllWorktrees()
@@ -164,6 +159,40 @@ export function ArbiterSidebarShell({
   ])
 
   const origin = useSidebarCycleOrigin()
+  const canReorder = !scope && sections.length > 1
+  const clearProjectDrag = useCallback(() => {
+    setDraggedKey(null)
+    setDropIndicator(null)
+  }, [])
+  const commitProjectReorder = useCallback(
+    (sourceKey: string, targetKey: string, position: 'before' | 'after'): void => {
+      if (sourceKey === targetKey) {
+        return
+      }
+      const keyOf = (item: (typeof repos)[number]): string =>
+        JSON.stringify([getRepoExecutionHostIdOrDefault(item, defaultHostId), item.id])
+      const fromIndex = repos.findIndex((item) => keyOf(item) === sourceKey)
+      const targetIndex = repos.findIndex((item) => keyOf(item) === targetKey)
+      if (fromIndex === -1 || targetIndex === -1) {
+        return
+      }
+      const nextRepos = [...repos]
+      const [moved] = nextRepos.splice(fromIndex, 1)
+      if (!moved) {
+        return
+      }
+      let insertIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex
+      if (position === 'after') {
+        insertIndex += 1
+      }
+      if (insertIndex === fromIndex) {
+        return
+      }
+      nextRepos.splice(insertIndex, 0, moved)
+      void appStoreActions.reorderRepos(nextRepos.map((item) => item.id))
+    },
+    [repos, defaultHostId]
+  )
   const selection = useSidebarWorktreeSelection({
     sectionRows: rows,
     pinnedDisplayPolicy: 'single-location',
@@ -219,33 +248,6 @@ export function ArbiterSidebarShell({
 
   return (
     <div data-worktree-sidebar-container className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between gap-1 px-1 py-1">
-        <Button
-          variant="ghost"
-          size="xs"
-          className="min-w-0"
-          disabled={importing}
-          onClick={() => {
-            setImporting(true)
-            void importArbiterRoot(executionHostId)
-              .catch((error) => toast.error(String(error)))
-              .finally(() => setImporting(false))
-          }}
-        >
-          <FolderInput />
-          <span className="truncate">
-            {t('arbiter.sidebar.importRoot', 'Import multi-repo root')}
-          </span>
-        </Button>
-        <ArbiterHostToggle executionHostId={executionHostId} toolbar />
-      </div>
-      {importing && (
-        <div className="px-2">
-          <DelayedLoadingStatus
-            label={t('arbiter.sidebar.importing', 'Importing aggregate project')}
-          />
-        </div>
-      )}
       <div
         ref={scrollRef}
         data-worktree-sidebar
@@ -253,16 +255,46 @@ export function ArbiterSidebarShell({
         aria-label={t('arbiter.sidebar.workspaces', 'Workspaces')}
         aria-activedescendant={activeId}
         tabIndex={0}
+        onDragLeave={(event) => {
+          if (
+            draggedKey &&
+            !(
+              event.relatedTarget instanceof Node &&
+              event.currentTarget.contains(event.relatedTarget)
+            )
+          ) {
+            setDropIndicator(null)
+          }
+        }}
         {...containerProps}
         className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto pl-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
       >
         {sections.map(({ key, host, repo, rows }) => (
           <ArbiterAggregateProjectSection
             key={key}
+            sectionKey={key}
             executionHostId={host}
             repo={repo}
             rows={rows}
             collapsed={collapsed.has(key)}
+            canReorder={canReorder}
+            isDragging={draggedKey === key}
+            dropPosition={dropIndicator?.key === key ? dropIndicator.position : null}
+            onDragStartProject={setDraggedKey}
+            onDragOverProject={(targetKey, position) =>
+              setDropIndicator((prev) =>
+                prev?.key === targetKey && prev.position === position
+                  ? prev
+                  : { key: targetKey, position }
+              )
+            }
+            onDropProject={(targetKey, position) => {
+              if (draggedKey) {
+                commitProjectReorder(draggedKey, targetKey, position)
+              }
+              clearProjectDrag()
+            }}
+            onDragEndProject={clearProjectDrag}
             onToggle={() =>
               setCollapsed((previous) => {
                 const next = new Set(previous)

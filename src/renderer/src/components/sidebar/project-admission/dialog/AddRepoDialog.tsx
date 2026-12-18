@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAddRepoArbiterAdmission } from './use-add-repo-arbiter-admission'
 import { useRemoteRepo } from './AddRepoSteps'
 import { useCreateRepo } from '../create/useCreateRepo'
 import { AddRepoDialogStepContent } from './AddRepoDialogStepContent'
@@ -17,7 +18,6 @@ import {
   useAddRepoHostedController,
   type AddRepoDialogProps
 } from '../host-selection/use-add-repo-hosted-controller'
-import { routeAddRepoBrowse } from './add-repo-browse-authority'
 import { useAddRepoWslHostPaths } from '../host-selection/use-add-repo-wsl-host-paths'
 import { useAddRepoDialogModalPaths } from './use-add-repo-dialog-modal-paths'
 import { useAddRepoEntryStepState, useApplyEntryRequest } from './use-add-repo-entry-request-state'
@@ -293,6 +293,21 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     }
   }
 
+  const arbiterAdmission = useAddRepoArbiterAdmission({
+    hostSelection,
+    serverPath,
+    setIsAdding,
+    setAddProjectBusyLabel,
+    onWindowsDriveRefusal: windowsDrive.showRefusal,
+    closeModal,
+    resetState,
+    handleBrowse,
+    clearPrefilledServerPath,
+    setStep,
+    browseWslHost,
+    handleAddServerPath
+  })
+
   return (
     <AddRepoDialogChrome
       isOpen={chromeOpen}
@@ -316,7 +331,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         serverPath={serverPath}
         serverPathPrefilled={prefilledServerPath !== null && prefilledServerPath === serverPath}
         directEntry={directEntry}
-        isAddingServerPath={isAddingServerPath}
+        isAddingServerPath={isAddingServerPath || isAdding}
         cloneUrl={cloneUrl}
         cloneDestination={cloneDestination}
         cloneError={cloneError}
@@ -352,22 +367,12 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createRuntimeParentStatus={createRuntimeParentStatus}
         createParentDefaultPending={createParentDefaultPending}
         manualCreateParentEntry={Boolean(selectedRuntimeEnvironmentId)}
-        onBrowse={() =>
-          routeAddRepoBrowse(hostSelection.selectedParsedHost, {
-            browseLocal: () => void handleBrowse(),
-            browseRuntime: () => {
-              clearPrefilledServerPath()
-              setStep('server-path')
-            },
-            browseWslHost
-          })
-        }
+        {...arbiterAdmission}
         onOpenCloneStep={openHostStep('clone', setCloneError)}
         onOpenCreateStep={openHostStep('create', createRepo.setCreateError)}
         onOpenRemoteStep={handleOpenRemoteStep}
         onStopNestedScan={handleStopNestedScan}
         onServerPathChange={setServerPath}
-        onAddServerPath={(kind) => void handleAddServerPath(kind)}
         onSelectTarget={(id) => {
           setSelectedTargetId(id)
           setRemoteError(null)

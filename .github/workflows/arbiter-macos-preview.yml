@@ -2,7 +2,7 @@ name: Arbiter 预览版
 
 on:
   push:
-    branches: [arbiter-orca-workspace-model]
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   prepare:
-    if: github.repository == 'zzhao5726/arbiter-orca'
+    if: >-
+      github.repository == 'zzhao5726/arbiter-orca' &&
+      (github.event_name == 'workflow_dispatch' || (github.event.created != true && github.event.deleted != true))
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
@@ -166,6 +168,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      pull-requests: read
     steps:
       - name: 下载 macOS 产物
         uses: actions/download-artifact@v8
@@ -205,13 +208,40 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "Arbiter Orca ${TAG}" \
-              --notes "Arbiter Orca 双平台预览版 (${SHORT_SHA})，包含 macOS Apple Silicon 与 Windows x64 安装包及更新清单。" \
-              --draft \
-              --prerelease
+            pr_file="$(mktemp)"
+            notes_file="$(mktemp)"
+            if gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" > "$pr_file" 2>/dev/null; then
+              PR_FILE="$pr_file" NOTES_FILE="$notes_file" SHORT_SHA="$SHORT_SHA" node -e '
+                const fs = require("node:fs");
+                const prs = JSON.parse(fs.readFileSync(process.env.PR_FILE, "utf8"));
+                const pr = Array.isArray(prs)
+                  ? prs.find((p) => p && p.merged_at && p.base && p.base.ref === "release") ||
+                    prs.find((p) => p && p.merged_at)
+                  : null;
+                const body = typeof pr?.body === "string" ? pr.body.trim() : "";
+                if (body) {
+                  const meta = `来源 PR：#${pr.number} ${pr.title}（\`${process.env.SHORT_SHA}\`）`;
+                  fs.writeFileSync(process.env.NOTES_FILE, `${body}\n\n---\n${meta}\n`);
+                }
+              '
+            fi
+            if [ -s "$notes_file" ]; then
+              gh release create "$TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "Arbiter Orca ${TAG}" \
+                --notes-file "$notes_file" \
+                --draft \
+                --prerelease
+            else
+              gh release create "$TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "Arbiter Orca ${TAG}" \
+                --generate-notes \
+                --draft \
+                --prerelease
+            fi
           fi
           gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease

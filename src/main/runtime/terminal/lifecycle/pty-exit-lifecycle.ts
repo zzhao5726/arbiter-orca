@@ -1,5 +1,5 @@
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
+import { RuntimeWithPtyExitEvents } from '../../../arbiter/pty-exit-events'
 
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
@@ -21,7 +21,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import { isOwnerPty } from '../records/pty-audience'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
-export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerModelWait {
+export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeWithPtyExitEvents {
   protected abstract pruneDisconnectedPtyRecords(): void
 
   protected abstract pruneDisconnectedPtyTranscript(pty: RuntimePtyWorktreeRecord): void
@@ -332,6 +332,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       )
     }
     this.pruneDisconnectedPtyRecords()
+    this.emitAnyPtyExit(processDeathCertified ? pty : undefined)
     if (pty && endedOnItsOwn && !preservesIntentionallyStoppedSurface) {
       this.notePtyEndedOnItsOwn(pty)
     }

@@ -1,3 +1,4 @@
+import type { ArbiterWorkspaceApi } from '../shared/arbiter/ipc-contract'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -115,6 +116,7 @@ export type PreloadApi = {
   projectGroups: ProjectGroupsApi
   folderWorkspaces: FolderWorkspacesApi
   sparsePresets: SparsePresetsApi
+  arbiterWorkspaces: ArbiterWorkspaceApi
   worktrees: WorktreeApi
   workspaceCleanup: WorkspaceCleanupApi
   workspaceSpace: WorkspaceSpaceApi

@@ -22,6 +22,7 @@ import { registerLazyJiraHandlers } from '../jira/lazy-jira-handlers'
 import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-crash-reporting-handlers'
 import { registerStatsHandlers } from '../stats'
 import { registerLazyRateLimitHandlers } from '../lazy-rate-limits-handlers'
+import { registerArbiterWorkspaceHandlers } from '../../arbiter/ipc-handlers'
 import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
 import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-vm-handlers'
@@ -195,6 +196,7 @@ export async function registerCoreHandlers(
     )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
+    registerArbiterWorkspaceHandlers(ipcMain, runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,
       () => runtime.getConnectorCloud()?.knownAccount() ?? null,

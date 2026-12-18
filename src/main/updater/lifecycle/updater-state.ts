@@ -11,6 +11,7 @@ import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import type { StagedMacAdhocUpdate } from '../mac-install/mac-adhoc-self-updater'
 
 export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
@@ -83,6 +84,8 @@ export abstract class UpdaterState {
   protected pendingQuitAndInstallTimer: ReturnType<typeof setTimeout> | null = null
   protected macInstallerStagingVersion: string | null = null
   protected macDeferredStagingTimer: ReturnType<typeof setTimeout> | null = null
+  protected pinnedReleaseFeedUrl: string | null = null
+  protected stagedMacAdhocUpdate: StagedMacAdhocUpdate | null = null
   protected quitAndInstallInProgress = false
   protected cancelRendererInstallPreparation: (() => void) | null = null
   protected updateInstallMode: UpdateInstallMode = 'interactive'

@@ -73,6 +73,7 @@ const GitDiffEncoding = lazyZodSchema(() =>
 
 export const GitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    taskFolderWorktreeId: z.string().min(1).optional(),
     staged: z.boolean(),
     compareAgainstHead: z.boolean().optional(),
     encoding: GitDiffEncoding.optional(),
@@ -165,6 +166,7 @@ export const GitHistory = lazyZodSchema(() =>
 
 export const GitBranchDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    taskFolderWorktreeId: z.string().min(1).optional(),
     compare: z.object({
       baseRef: z.string().optional(),
       baseOid: FullGitObjectId.optional(),
@@ -178,6 +180,7 @@ export const GitBranchDiff = lazyZodSchema(() =>
 
 export const GitCommitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
+    taskFolderWorktreeId: z.string().min(1).optional(),
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
     encoding: GitDiffEncoding.optional(),

@@ -23,6 +23,7 @@ import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
+import { applyArbiterTerminalEnv, type ArbiterTerminalStore } from '../../../arbiter/terminal-env'
 import { injectTerminalProjectEnv } from './terminal-project-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import type { PtySpawnIpcArgs } from '../ipc/spawn-types'
@@ -71,7 +72,7 @@ export type PtySpawnLaunchOptionsInput = {
   historyIsolationEnabled?: boolean
   headlessHost?: boolean
   getSettings?: () => GlobalSettings | undefined
-  store: TrustInput['store']
+  store: (TrustInput['store'] & ArbiterTerminalStore) | undefined
   claudeAuth: TrustInput['claudeAuth']
 }
 
@@ -233,12 +234,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions.sessionId = input.sessionId
   }
   if (!connectionId) {
-    await injectTerminalProjectEnv({
-      store: input.store,
-      worktreeId: args.worktreeId,
-      spawnOptions,
-      env
-    })
+    const { store, envToDelete } = input
+    const { worktreeId } = args
+    await injectTerminalProjectEnv({ store, worktreeId, spawnOptions, env })
+    const wsl = input.codexRuntime === 'wsl' || input.expectedWslDistro !== null
+    applyArbiterTerminalEnv({ env, store, worktreeId, wsl, envToDelete })
+    spawnOptions.env = env
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {
       spawnOptions.shellOverride = effectiveShellOverride

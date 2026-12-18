@@ -1,0 +1,299 @@
+import { useState } from 'react'
+import { filterAndSortRepos } from '../../../../shared/arbiter/domain-group'
+import type {
+  ArbiterAggregateProject,
+  ExecutionHostId,
+  SpecHubConfig
+} from '../../../../shared/arbiter/types'
+import {
+  getRuntimePathBasename,
+  isRuntimePathAbsolute
+} from '../../../../shared/file-access/cross-platform-path'
+import { Button } from '@/components/ui/button'
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog-parts'
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { useTranslate } from '@/i18n/use-translate'
+import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
+
+type Props = {
+  executionHostId: ExecutionHostId
+  project: ArbiterAggregateProject
+  onClose: () => void
+}
+
+function nonEmptyEntries(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => (value.trim() ? [[key, value.trim()]] : []))
+  )
+}
+
+export function ArbiterProjectSettingsDialog({
+  executionHostId,
+  project,
+  onClose
+}: Props): React.JSX.Element {
+  const t = useTranslate()
+  const slugPlaceholder = t('arbiter.config.slug', '{slug}')
+  const [mode, setMode] = useState<SpecHubConfig['mode'] | 'off'>(project.specHub?.mode ?? 'off')
+  const [path, setPath] = useState(project.specHub?.path ?? '')
+  const [repoName, setRepoName] = useState(project.specHub?.repoName ?? '')
+  const [codeTemplate, setCodeTemplate] = useState(project.branchNaming.codeRepoTemplate)
+  const [specTemplate, setSpecTemplate] = useState(project.branchNaming.specHubTemplate)
+  const [templates, setTemplates] = useState(project.branchNaming.repoOverrides)
+  const [bases, setBases] = useState(project.repoBaseBranches)
+  const [query, setQuery] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const invalidPath = mode !== 'off' && !isRuntimePathAbsolute(path.trim())
+  const [attempted, setAttempted] = useSubmitAttempt(invalidPath)
+  const hubPath = useFieldError(
+    attempted &&
+      invalidPath &&
+      t('arbiter.config.pathError', 'Enter the absolute path to SpecHub on the host.')
+  )
+  const hubKey = mode === 'branch_pr' ? repoName.trim() || getRuntimePathBasename(path.trim()) : ''
+  const keys = new Set(
+    filterAndSortRepos(project.discoveredRepos, query).map((repo) => repo.relPath)
+  )
+  for (const key of [...Object.keys(templates), ...Object.keys(bases), hubKey]) {
+    if (key && key.toLowerCase().includes(query.trim().toLowerCase())) {
+      keys.add(key)
+    }
+  }
+
+  async function save(): Promise<void> {
+    if (invalidPath) {
+      setAttempted(true)
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await arbiterWorkspaceClient.updateProjectConfig({
+        executionHostId,
+        repoId: project.repoId,
+        specHub:
+          mode === 'off'
+            ? null
+            : {
+                mode,
+                path: path.trim(),
+                repoName: repoName.trim() || undefined
+              },
+        branchNaming: {
+          codeRepoTemplate: codeTemplate.trim() || '{slug}',
+          specHubTemplate: specTemplate.trim() || '{slug}',
+          repoOverrides: nonEmptyEntries(templates)
+        },
+        repoBaseBranches: nonEmptyEntries(bases)
+      })
+      onClose()
+    } catch (reason) {
+      setError(String(reason))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose()
+        }
+      }}
+    >
+      <DialogContent size="list" surface="security" busy={busy} scrollable phoneSheet>
+        <DialogHeader>
+          <DialogTitle>{t('arbiter.config.title', 'Aggregate root project settings')}</DialogTitle>
+          <DialogDescription className="break-all">
+            <span className="font-mono text-xs">
+              {t('arbiter.config.location', '{{host}} · {{path}}', {
+                host: executionHostId,
+                path: project.rootPath
+              })}
+            </span>
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void save()
+          }}
+        >
+          <fieldset className="min-w-0 space-y-3" disabled={busy}>
+            <div className="space-y-2">
+              <Label htmlFor="arbiter-spec-mode">
+                {t('arbiter.config.hub', 'Requirements repository (SpecHub)')}
+              </Label>
+              <Select
+                value={mode}
+                onValueChange={(value) => {
+                  if (value === 'off' || value === 'branch_pr' || value === 'main_direct') {
+                    setMode(value)
+                  }
+                }}
+              >
+                <SelectTrigger id="arbiter-spec-mode" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="off">{t('arbiter.config.off', 'Do not link')}</SelectItem>
+                  <SelectItem value="branch_pr">
+                    {t('arbiter.config.branch', 'Use a separate branch and mount on demand')}
+                  </SelectItem>
+                  <SelectItem value="main_direct">
+                    {t('arbiter.config.direct', 'Use the original directory directly')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              {mode !== 'off' && (
+                <>
+                  <Label variant="dialog-field" htmlFor="arbiter-spec-path">
+                    {t(
+                      'arbiter.config.path',
+                      'Absolute path on the host (may be outside the aggregate root)'
+                    )}
+                  </Label>
+                  <Input
+                    id="arbiter-spec-path"
+                    variant="code"
+                    value={path}
+                    onChange={(event) => setPath(event.target.value)}
+                    {...hubPath.props}
+                  />
+                  {hubPath.hint}
+                  <Label variant="dialog-field" htmlFor="arbiter-spec-name">
+                    {t('arbiter.config.name', 'Repository name (optional)')}
+                  </Label>
+                  <Input
+                    id="arbiter-spec-name"
+                    value={repoName}
+                    onChange={(event) => setRepoName(event.target.value)}
+                  />
+                  {mode === 'main_direct' && (
+                    <DialogWarning>
+                      {t(
+                        'arbiter.config.warning',
+                        'This path will be added to the file access allowlist. All workspaces will read from and write to the same directory directly.'
+                      )}
+                    </DialogWarning>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Label variant="dialog-field" className="flex-col items-start">
+                {t('arbiter.config.codeTemplate', 'Code repository branch template')}
+                <Input
+                  value={codeTemplate}
+                  placeholder={slugPlaceholder}
+                  onChange={(event) => setCodeTemplate(event.target.value)}
+                />
+              </Label>
+              <Label variant="dialog-field" className="flex-col items-start">
+                {t('arbiter.config.hubTemplate', 'SpecHub branch template')}
+                <Input
+                  value={specTemplate}
+                  placeholder={slugPlaceholder}
+                  onChange={(event) => setSpecTemplate(event.target.value)}
+                />
+              </Label>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'arbiter.config.variables',
+                'Available variables: {slug} for the change slug, {change_id} for the change ID, and {repo} for the repository name.'
+              )}
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="arbiter-override-query">
+                {t('arbiter.config.overrides', 'Per-repository settings')}
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'arbiter.config.defaults',
+                  'Relative paths take precedence over repository names. Leave fields blank to use the project template or the repository’s default branch.'
+                )}
+              </p>
+              <Input
+                id="arbiter-override-query"
+                type="search"
+                placeholder={t(
+                  'arbiter.config.search',
+                  'Search repositories, paths, or business domains'
+                )}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <div className="scrollbar-sleek max-h-56 space-y-2 overflow-y-auto p-1">
+                {!keys.size && (
+                  <p className="text-sm text-muted-foreground">
+                    {t('arbiter.config.empty', 'No matching repositories')}
+                  </p>
+                )}
+                {Array.from(keys, (key) => (
+                  <div key={key} className="space-y-1">
+                    <p className="font-mono text-xs break-all">{key}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        variant="code"
+                        aria-label={t(
+                          'arbiter.config.repoTemplate',
+                          'Branch template for {{repo}}',
+                          { repo: key }
+                        )}
+                        placeholder={t('arbiter.config.template', 'Branch template')}
+                        value={Object.hasOwn(templates, key) ? templates[key] : ''}
+                        onChange={(event) =>
+                          setTemplates({ ...templates, [key]: event.target.value })
+                        }
+                      />
+                      <Input
+                        variant="code"
+                        aria-label={t('arbiter.config.repoBase', 'Base branch for {{repo}}', {
+                          repo: key
+                        })}
+                        placeholder={t('arbiter.config.base', 'Base branch')}
+                        value={Object.hasOwn(bases, key) ? bases[key] : ''}
+                        onChange={(event) => setBases({ ...bases, [key]: event.target.value })}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </fieldset>
+          {error && <DialogError>{error}</DialogError>}
+          <DialogFooter
+            start={busy && <DelayedLoadingStatus label={t('arbiter.config.saving', 'Saving…')} />}
+          >
+            <DialogCancel variant="ghost">{t('arbiter.config.cancel', 'Cancel')}</DialogCancel>
+            <Button type="submit" disabled={busy}>
+              {t('arbiter.config.save', 'Save settings')}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

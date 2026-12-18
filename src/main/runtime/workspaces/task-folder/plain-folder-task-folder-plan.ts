@@ -6,6 +6,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
@@ -117,8 +118,11 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     requestedName: args.requestedName,
     fallbackId: args.fallbackId
   })
+  const { projects, featureFlags } = getArbiterStore().getSnapshot()
   return materializePlainFolderTaskFolder({
     plan,
+    disableLooseFileSymlinks:
+      Boolean(projects[args.repo.id]) && featureFlags.disableImplicitSymlinks,
     taskRootPath,
     branchName,
     baseBranch: args.baseBranch,

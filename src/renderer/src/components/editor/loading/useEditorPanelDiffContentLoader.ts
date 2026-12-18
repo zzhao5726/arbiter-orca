@@ -8,7 +8,10 @@ import {
   getRuntimeGitCommitDiff,
   getRuntimeGitDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
-import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
+import {
+  getRuntimeGitScope,
+  type RuntimeGitContext
+} from '@/runtime/source-control/git/runtime-git-client-context'
 import type {
   DiffContent,
   InFlightContentRead,
@@ -26,7 +29,9 @@ import {
   gitDiffEncodingKey
 } from '../../../../../shared/git/diff/git-diff-encoding'
 import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { joinGitFilePath } from '@/lib/path'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -42,6 +47,33 @@ type UseEditorPanelDiffContentLoaderParams = {
   setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
 }
 
+export function resolveEditorDiffPaths(
+  context: RuntimeGitContext & { worktreeId: string },
+  absolutePath: string,
+  relativePath: string,
+  oldPath?: string
+) {
+  const { worktreeId, target, worktreePath } = context
+  const worktree = findWorktreeById(
+    useAppStore.getState(),
+    worktreeId,
+    getRuntimeTargetHostId(target)
+  )
+  const member = findTaskFolderGitMemberForPath(worktree?.taskFolderMembers, absolutePath)
+  if (!member) {
+    return { context, filePath: relativePath, oldPath }
+  }
+  const memberOldPath = oldPath
+    ? relativePathInsideRoot(member.checkoutPath, joinGitFilePath(worktreePath, oldPath))
+    : undefined
+  return {
+    context: { ...context, worktreePath: member.checkoutPath },
+    taskFolderWorktreeId: worktreeId,
+    filePath: member.relativePath,
+    oldPath: memberOldPath ?? oldPath
+  }
+}
+
 function inFlightDiffKey(
   file: OpenFile,
   connectionId: string | undefined,
@@ -55,7 +87,7 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  return `${connectionId ?? ''}::${file.worktreeId}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -108,21 +140,22 @@ export function useEditorPanelDiffContentLoader({
               file,
               worktreePath
             )
-            // Why: a Task Folder tab's path is relative to the folder root; Git must run in the member repo holding it.
-            const taskFolderMember =
-              fileTarget.kind === 'local'
-                ? findTaskFolderGitMemberForPath(
-                    findWorktreeById(state, file.worktreeId, LOCAL_EXECUTION_HOST_ID)
-                      ?.taskFolderMembers,
-                    file.filePath
-                  )
-                : null
+            const { context, filePath, oldPath, taskFolderWorktreeId } = resolveEditorDiffPaths(
+              { target: fileTarget, worktreeId: file.worktreeId, worktreePath, connectionId },
+              file.filePath,
+              file.relativePath,
+              file.branchOldPath
+            )
             const gitScope = getRuntimeGitScope(fileTarget, connectionId)
             const effectiveDiffSource: typeof file.diffSource =
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
-            const readOptions = { ...wake, encoding }
+            const readOptions = {
+              ...wake,
+              encoding,
+              ...(taskFolderWorktreeId ? { taskFolderWorktreeId } : {})
+            }
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
             const key = `${inFlightDiffKey(
               { ...file, diffSource: effectiveDiffSource },
@@ -144,29 +177,19 @@ export function useEditorPanelDiffContentLoader({
                 effectiveDiffSource === 'commit'
                   ? commitCompare
                     ? getRuntimeGitCommitDiff(
-                        {
-                          target: fileTarget,
-                          worktreeId: file.worktreeId,
-                          worktreePath,
-                          connectionId
-                        },
+                        context,
                         {
                           commitOid: commitCompare.commitOid,
                           parentOid: commitCompare.parentOid,
-                          filePath: file.relativePath,
-                          oldPath: file.branchOldPath
+                          filePath,
+                          oldPath
                         },
                         readOptions
                       )
                     : Promise.reject(new Error('Missing commit comparison for diff tab.'))
                   : effectiveDiffSource === 'branch' && branchCompare
                     ? getRuntimeGitBranchDiff(
-                        {
-                          target: fileTarget,
-                          worktreeId: file.worktreeId,
-                          worktreePath,
-                          connectionId
-                        },
+                        context,
                         {
                           compare: {
                             baseRef: branchCompare.baseRef,
@@ -174,29 +197,20 @@ export function useEditorPanelDiffContentLoader({
                             headOid: branchCompare.headOid!,
                             mergeBase: branchCompare.mergeBase!
                           },
-                          filePath: file.relativePath,
-                          oldPath: file.branchOldPath
+                          filePath,
+                          oldPath
                         },
                         readOptions
                       )
                     : getRuntimeGitDiff(
+                        context,
                         {
-                          target: fileTarget,
-                          worktreeId: taskFolderMember ? null : file.worktreeId,
-                          worktreePath: taskFolderMember?.checkoutPath ?? worktreePath,
-                          connectionId
-                        },
-                        {
-                          filePath: taskFolderMember?.relativePath ?? file.relativePath,
+                          filePath,
                           staged: effectiveDiffSource === 'staged',
                           compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
-                            ? { oldPath: file.branchOldPath }
-                            : {})
+                          ...(effectiveDiffSource === 'staged' && oldPath ? { oldPath } : {})
                         },
-                        taskFolderMember
-                          ? { ...readOptions, taskFolderWorktreeId: file.worktreeId }
-                          : readOptions
+                        readOptions
                       )
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)

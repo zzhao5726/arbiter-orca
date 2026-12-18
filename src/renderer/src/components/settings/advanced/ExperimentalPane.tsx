@@ -13,6 +13,7 @@ import {
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { NumberField } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
+import { ArbiterSidebarSettingsToggle } from '@/arbiter/sidebar/ArbiterSidebarSettingsToggle'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
@@ -112,6 +113,7 @@ export function ExperimentalPane({
   return (
     <div className="space-y-10">
       <SettingsGroup>
+        <ArbiterSidebarSettingsToggle />
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}

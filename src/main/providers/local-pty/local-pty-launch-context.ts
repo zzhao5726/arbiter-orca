@@ -1,4 +1,5 @@
 import { basename, delimiter, win32 as pathWin32 } from 'node:path'
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../../shared/arbiter/env'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
@@ -13,6 +14,7 @@ const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
+  ...ARBITER_WORKSPACE_TERMINAL_ENV_KEYS,
   'ORCA_AGENT_LAUNCH_TOKEN',
   'JCODE_RUNTIME_DIR',
   ...FIGTERM_SESSION_ENV_KEYS,

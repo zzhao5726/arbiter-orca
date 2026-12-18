@@ -58,3 +58,15 @@ Every change must consider these areas:
 ## Git / GitHub
 
 If changing code around `git`, `gh`, source-control, or review behavior read [`docs/agents-md-refs/git-workflow.md`](./docs/agents-md-refs/git-workflow.md).
+
+# Arbiter Fork 更新与发布规范
+
+本仓库为 `stablyai/orca`（`upstream`）的 Fork（`origin`：`zzhao5726/arbiter-orca`，主分支 `main`）；以下规则优先于上文默认检查说明。
+
+- **禁止本地构建**：不执行 `pnpm build*`、`pnpm check:changed`、`pnpm tc:*`、`ensure-native-runtime`、`node-gyp` 或启动 Electron；本地仅运行静态检查（`pnpm exec oxfmt --check`、`pnpm exec oxlint`、`node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=config/tsconfig.node.json --project=config/tsconfig.tc.web.json`，若改动 `pnpm-lock.yaml` 需 `git checkout -- pnpm-lock.yaml`）。双平台构建与 Release 统一由 `.github/workflows/arbiter-macos-preview.yml` 完成。
+- **发布流程（禁止直推 `main`）**：
+  1. 从最新 `origin/main` 切业务分支开发并推送。
+  2. 确认无进行中的 `release`（串行、一次仅一个合并），实时从 `main` 拉出 `release`（新建不触发构建），在 GitHub 提 PR 合入 `release` 并在 PR 正文写发布说明；合并后自动触发双平台构建发布（版本号 `<原Orca版本>-arbiter.<UTC时间戳>`，PR 正文为空或手动触发时回退 `--generate-notes`）。
+  3. 验收后在 GitHub 上将 `release` 合并回 `main`（禁止 Squash merge），最后删除远端和本地的 `release` 与原业务分支。
+- **场景 1（从 `upstream` 同步更新）**：切同步分支（如 `sync/upstream-<YYYYMMDD>`）执行 `git merge upstream/main` 并按上方流程发布；`业务分支 -> release` 与 `release -> main` 两步均须保留 Merge commit（禁止 Squash/Rebase），并核对定制点未被覆盖：`src/shared/updater/release-channel.ts`、`config/electron-builder.config.cjs`、`src/main/updater/mac-install/mac-adhoc-self-updater.ts`、`src/renderer/src/arbiter/`、`.github/workflows/arbiter-macos-preview.yml`、`AGENTS.md`。
+- **场景 2（当前仓库特定更新）**：切业务分支（`feat/*`、`fix/*`）完成改动，按上方流程合入 `release` 构建并回合并 `main`。

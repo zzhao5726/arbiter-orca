@@ -36,7 +36,10 @@ export type RuntimeGitTarget = {
 }
 
 export type RuntimeGitCommandHost = {
-  resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
+  resolveRuntimeGitTarget(
+    selector: string,
+    taskFolderWorktreeId?: string
+  ): Promise<RuntimeGitTarget>
   getRuntimeSettings(): SourceControlAiSettingsInput &
     Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined

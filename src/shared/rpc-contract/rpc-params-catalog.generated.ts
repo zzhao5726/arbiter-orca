@@ -8,6 +8,22 @@ import {
   AiVaultSearchStatusRequestSchema,
   AiVaultSetSearchEnabledParamsSchema
 } from '../ai-vault/search/ai-vault-search-contract'
+import {
+  ArbiterAttachSubReposParams,
+  ArbiterCreatePhysicalWorkspaceParams,
+  ArbiterCreateVirtualWorkspaceParams,
+  ArbiterDetachSubRepoParams,
+  ArbiterGetSnapshotParams,
+  ArbiterImportAggregateRootParams,
+  ArbiterPrecheckDetachSubRepoParams,
+  ArbiterPrecheckRemoveContainerParams,
+  ArbiterPreviewBranchNamesParams,
+  ArbiterRemovePhysicalContainerParams,
+  ArbiterRescanSourceReposParams,
+  ArbiterSyncWorktreeContainersParams,
+  ArbiterUpdateGlobalConfigParams,
+  ArbiterUpdateProjectConfigParams
+} from '../arbiter/rpc-params'
 import { UsageCallParams } from '../backend/backend-service-contract'
 import {
   BotGroupCreate,
@@ -1461,6 +1477,20 @@ export const RPC_PARAMS_BY_METHOD = {
   'aiVault.searchSessions': AiVaultSearchRequestSchema,
   'aiVault.searchStatus': AiVaultSearchStatusRequestSchema,
   'aiVault.setSearchEnabled': AiVaultSetSearchEnabledParamsSchema,
+  'arbiterWorkspaces.attachSubRepos': ArbiterAttachSubReposParams,
+  'arbiterWorkspaces.createPhysicalWorkspace': ArbiterCreatePhysicalWorkspaceParams,
+  'arbiterWorkspaces.createVirtualWorkspace': ArbiterCreateVirtualWorkspaceParams,
+  'arbiterWorkspaces.detachSubRepo': ArbiterDetachSubRepoParams,
+  'arbiterWorkspaces.getSnapshot': ArbiterGetSnapshotParams,
+  'arbiterWorkspaces.importAggregateRoot': ArbiterImportAggregateRootParams,
+  'arbiterWorkspaces.precheckDetachSubRepo': ArbiterPrecheckDetachSubRepoParams,
+  'arbiterWorkspaces.precheckRemoveContainer': ArbiterPrecheckRemoveContainerParams,
+  'arbiterWorkspaces.previewBranchNames': ArbiterPreviewBranchNamesParams,
+  'arbiterWorkspaces.removePhysicalContainer': ArbiterRemovePhysicalContainerParams,
+  'arbiterWorkspaces.rescanSourceRepos': ArbiterRescanSourceReposParams,
+  'arbiterWorkspaces.syncWorktreeContainers': ArbiterSyncWorktreeContainersParams,
+  'arbiterWorkspaces.updateGlobalConfig': ArbiterUpdateGlobalConfigParams,
+  'arbiterWorkspaces.updateProjectConfig': ArbiterUpdateProjectConfigParams,
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,

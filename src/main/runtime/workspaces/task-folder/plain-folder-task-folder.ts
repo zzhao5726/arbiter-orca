@@ -96,6 +96,7 @@ export async function materializePlainFolderTaskFolder(args: {
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
   refreshRemoteBase?: boolean
+  disableLooseFileSymlinks?: boolean
 }): Promise<{
   taskFolderId: string
   staleBaseWarning?: string
@@ -192,11 +193,9 @@ export async function materializePlainFolderTaskFolder(args: {
       })
     }
 
-    const linkedRootEntries = await linkLooseFiles(
-      plan.anchor.sourcePath,
-      taskRootPath,
-      usedRelativePaths
-    )
+    const linkedRootEntries = args.disableLooseFileSymlinks
+      ? []
+      : await linkLooseFiles(plan.anchor.sourcePath, taskRootPath, usedRelativePaths)
 
     const now = Date.now()
     const record: TaskFolderRecord = {
@@ -206,7 +205,9 @@ export async function materializePlainFolderTaskFolder(args: {
       branchName,
       members,
       extraRoots,
-      ...(linkedRootEntries.length > 0 ? { linkedRootEntries } : {}),
+      ...(args.disableLooseFileSymlinks || linkedRootEntries.length > 0
+        ? { linkedRootEntries }
+        : {}),
       createdAt: now,
       updatedAt: now
     }

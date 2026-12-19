@@ -4,7 +4,8 @@ import type {
   ArbiterAggregateProject,
   BranchPreviewItem,
   DiscoveredSourceRepo,
-  ExecutionHostId
+  ExecutionHostId,
+  WorkspaceBranchNamingOverride
 } from '../../../../shared/arbiter/types'
 import { translate } from '@/i18n/i18n'
 import { arbiterWorkspaceClient as client } from '../runtime/arbiter-workspace-client'
@@ -35,9 +36,12 @@ export function useArbiterBranchPreview(
   changeSlug: string | undefined,
   changeId: string | undefined,
   selected: DiscoveredSourceRepo[],
-  includeSpecHub: boolean
+  includeSpecHub: boolean,
+  branchNaming?: WorkspaceBranchNamingOverride
 ) {
   const [preview, setPreview] = useState<Preview>()
+  const codeRepoTemplate = branchNaming?.codeRepoTemplate?.trim() || undefined
+  const specHubTemplate = branchNaming?.specHubTemplate?.trim() || undefined
   // The host resolves templates, bases and sources from the project snapshot, outside the IPC payload.
   const request = useMemo(
     () => ({
@@ -46,10 +50,28 @@ export function useArbiterBranchPreview(
       containerName,
       changeSlug,
       changeId,
+      ...(codeRepoTemplate || specHubTemplate
+        ? {
+            branchNaming: {
+              ...(codeRepoTemplate ? { codeRepoTemplate } : {}),
+              ...(specHubTemplate ? { specHubTemplate } : {})
+            }
+          }
+        : {}),
       selectedRelPaths: selected.map((repo) => repo.relPath),
       includeSpecHub
     }),
-    [executionHostId, project, containerName, changeSlug, changeId, selected, includeSpecHub]
+    [
+      executionHostId,
+      project,
+      containerName,
+      changeSlug,
+      changeId,
+      codeRepoTemplate,
+      specHubTemplate,
+      selected,
+      includeSpecHub
+    ]
   )
   const count = selected.length + Number(includeSpecHub)
   const shouldPreview = count > 0 && !!containerName.trim()

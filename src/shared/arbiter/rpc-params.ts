@@ -24,11 +24,18 @@ const selection = lazyZodSchema(() =>
     memberBranchOverrides: branchMap.optional()
   })
 )
+const workspaceBranchNaming = lazyZodSchema(() =>
+  z.strictObject({
+    codeRepoTemplate: z.string().optional(),
+    specHubTemplate: z.string().optional()
+  })
+)
 const creation = lazyZodSchema(() =>
   project.extend({
     ...selection.shape,
     changeSlug: z.string().optional(),
-    changeId: z.string().optional()
+    changeId: z.string().optional(),
+    branchNaming: workspaceBranchNaming.optional()
   })
 )
 const confirmation = lazyZodSchema(() =>

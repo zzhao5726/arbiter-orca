@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, parse } from 'node:path'
 import { homedir } from 'node:os'
+import { DEFAULT_BRANCH_TEMPLATE } from '../../shared/arbiter/branch-template'
 import type { ArbiterParams, ArbiterResults } from '../../shared/arbiter/ipc-contract'
 import type { ArbiterAggregateProject } from '../../shared/arbiter/types'
 import { LOCAL_EXECUTION_HOST_ID as LOCAL } from '../../shared/execution-host/execution-host'
@@ -73,7 +74,11 @@ export async function importAggregateRoot(
     const project: ArbiterAggregateProject = {
       ...(sidecar.getSnapshot().projects[repo.id] ?? {
         specHub: null,
-        branchNaming: { specHubTemplate: '{slug}', codeRepoTemplate: '{slug}', repoOverrides: {} },
+        branchNaming: {
+          specHubTemplate: DEFAULT_BRANCH_TEMPLATE,
+          codeRepoTemplate: DEFAULT_BRANCH_TEMPLATE,
+          repoOverrides: {}
+        },
         repoBaseBranches: {}
       }),
       repoId: repo.id,

@@ -1,7 +1,7 @@
 {
   "arbiter": {
     "config": {
-      "slug": "{slug}",
+      "slug": "feature-{slug}-{change_id}",
       "pathError": "Enter the absolute path to SpecHub on the host.",
       "title": "Aggregate root project settings",
       "location": "{{host}} · {{path}}",
@@ -68,9 +68,9 @@
       "changed": "The repo list or spec hub changed. Invalid selections were cleared. Review your selection.",
       "new": "New physical workspace",
       "name": "Container name",
-      "directory": "Single directory name",
+      "directory": "Sidebar display name",
       "slug": "Change slug",
-      "defaultName": "Default: container name",
+      "defaultName": "Directory name & {slug} (default: container name)",
       "id": "Change ID",
       "optional": "Optional",
       "hub": "Spec hub ({{mode}}): {{path}}",

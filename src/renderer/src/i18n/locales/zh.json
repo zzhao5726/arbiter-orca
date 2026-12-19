@@ -35508,7 +35508,7 @@
   },
   "arbiter": {
     "config": {
-      "slug": "{slug}",
+      "slug": "feature-{slug}-{change_id}",
       "pathError": "填写需求总仓在宿主机上的绝对路径。",
       "title": "聚合根项目设置",
       "location": "{{host}} · {{path}}",
@@ -35575,9 +35575,9 @@
       "changed": "仓库列表或需求总仓已变化，已取消失效的选择，请核对。",
       "new": "新建物理工作区",
       "name": "容器名",
-      "directory": "单个目录名",
+      "directory": "侧边栏显示名称",
       "slug": "变更短名",
-      "defaultName": "默认使用容器名",
+      "defaultName": "目录名与 {slug}，留空同容器名",
       "id": "变更编号",
       "optional": "可选",
       "hub": "需求总仓（{{mode}}）：{{path}}",

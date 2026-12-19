@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DEFAULT_BRANCH_TEMPLATE } from '../../../../shared/arbiter/branch-template'
 import { filterAndSortRepos } from '../../../../shared/arbiter/domain-group'
 import type {
   ArbiterAggregateProject,
@@ -53,7 +54,7 @@ export function ArbiterProjectSettingsDialog({
   onRemoveProject
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const slugPlaceholder = t('arbiter.config.slug', '{slug}')
+  const slugPlaceholder = t('arbiter.config.slug', 'feature-{slug}-{change_id}')
   const [mode, setMode] = useState<SpecHubConfig['mode'] | 'off'>(project.specHub?.mode ?? 'off')
   const [path, setPath] = useState(project.specHub?.path ?? '')
   const [repoName, setRepoName] = useState(project.specHub?.repoName ?? '')
@@ -101,8 +102,8 @@ export function ArbiterProjectSettingsDialog({
                 repoName: repoName.trim() || undefined
               },
         branchNaming: {
-          codeRepoTemplate: codeTemplate.trim() || '{slug}',
-          specHubTemplate: specTemplate.trim() || '{slug}',
+          codeRepoTemplate: codeTemplate.trim() || DEFAULT_BRANCH_TEMPLATE,
+          specHubTemplate: specTemplate.trim() || DEFAULT_BRANCH_TEMPLATE,
           repoOverrides: nonEmptyEntries(templates)
         },
         repoBaseBranches: nonEmptyEntries(bases)

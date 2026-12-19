@@ -19,7 +19,12 @@ export type Workspace = {
   members: TaskFolderMemberCheckout[]
   meta: Pick<
     WorktreeMeta,
-    'instanceId' | 'displayName' | 'createdAt' | 'taskFolderId' | 'projectId'
+    | 'instanceId'
+    | 'displayName'
+    | 'displayNameIsPinned'
+    | 'createdAt'
+    | 'taskFolderId'
+    | 'projectId'
   >
 }
 
@@ -56,6 +61,9 @@ export async function persist(ctx: ArbiterContext, repo: Repo, workspace: Worksp
     ...getProjectHostSetupWorktreeMeta(ctx.store.getProjectHostSetups(), repo),
     instanceId: meta.instanceId,
     displayName: meta.displayName,
+    ...(meta.displayNameIsPinned !== undefined
+      ? { displayNameIsPinned: meta.displayNameIsPinned }
+      : {}),
     createdAt: meta.createdAt,
     lastActivityAt: Date.now(),
     taskFolderId: meta.taskFolderId,

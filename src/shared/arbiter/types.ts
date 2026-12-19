@@ -14,6 +14,11 @@ export type SpecHubConfig = {
   mode: 'branch_pr' | 'main_direct'
 }
 
+export type WorkspaceBranchNamingOverride = {
+  codeRepoTemplate?: string
+  specHubTemplate?: string
+}
+
 export type BranchNamingConfig = {
   specHubTemplate: string
   codeRepoTemplate: string
@@ -63,6 +68,7 @@ export type ArbiterWorkspaceExt = {
   emptyCleanupState?: EmptyCleanupState
   changeSlug?: string
   changeId?: string
+  branchNaming?: WorkspaceBranchNamingOverride
   // memberId 与源仓 relPath 相同，独立于宿主上的 checkoutPath。
   subRepoMeta: Record<string, MountedSubRepoMeta>
 }

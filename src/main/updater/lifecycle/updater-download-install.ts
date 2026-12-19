@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { rm } from 'node:fs/promises'
+import { rm } from '../../filesystem/asar-transparent-fs'
 import {
   beginMacUpdateDownload,
   deferMacQuitUntilInstallerReady,

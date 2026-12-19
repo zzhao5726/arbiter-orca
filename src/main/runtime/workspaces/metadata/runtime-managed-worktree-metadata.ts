@@ -1,3 +1,4 @@
+import type { MobileDiffReviewMutation } from '../../../../shared/file-review/diff-comment-types'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { GitPushTarget, WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -43,7 +44,7 @@ type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
     /** Write only while the current parent is this workspace key; else refuse, so a newer move stands. */
     ifParentWorkspace?: string
   }
-}
+} & MobileDiffReviewMutation
 
 type Ports = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -98,7 +99,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const normalized: Partial<WorktreeMeta> = clearPushTarget
     ? { ...metaUpdates, pushTarget: undefined }
     : (metaUpdates as Partial<WorktreeMeta>)
-  const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
+  const nextMeta =
     normalized.displayName !== undefined
       ? {
           ...normalized,
@@ -106,7 +107,9 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
           firstAgentMessageRenameError: null
         }
       : normalized
-  )
+  const persisted = Object.fromEntries(
+    Object.entries(nextMeta).filter(([, entry]) => entry !== undefined)
+  ) as Partial<WorktreeMeta>
   if (clearPushTarget) {
     persisted.pushTarget = undefined
   }
@@ -292,12 +295,6 @@ function recordWorktreeParent(
     capture: { source: 'manual-action', confidence: 'explicit' },
     createdAt: Date.now()
   })
-}
-
-function omitUndefinedProperties<T extends Record<string, unknown>>(value: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, entry]) => entry !== undefined)
-  ) as Partial<T>
 }
 
 /** `folder:<id>` or `id:folder:<id>` names a multi-repo folder workspace parent. */

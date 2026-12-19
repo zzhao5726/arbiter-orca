@@ -8,6 +8,8 @@ import type { Worktree } from '../../../../shared/worktree/types'
 
 export const ARBITER_WORKSPACE_DRAG_TYPE = 'application/x-arbiter-workspace-key'
 
+export type ArbiterWorkspaceDragGroup = 'physical' | 'virtual'
+
 export type ArbiterWorkspaceSection = {
   key: string
   host: ExecutionHostId
@@ -26,6 +28,65 @@ export function isDefaultArbiterWorkspaceRow(
     workspace?.isDefault ??
     (repo.kind === 'folder' && worktree.isMainWorktree && (!snapshot || !!project))
   )
+}
+
+export function isPhysicalArbiterWorkspaceRow(
+  repo: Repo,
+  worktree: Worktree,
+  snapshot?: ArbiterSnapshot | null
+): boolean {
+  if (repo.kind !== 'folder' || !snapshot?.projects[repo.id]) {
+    return false
+  }
+  const workspace = snapshot.workspaces[worktree.id]
+  return workspace ? workspace.kind === 'physical' : Boolean(worktree.taskFolderRoot)
+}
+
+export function getArbiterWorkspaceDragGroup(
+  repo: Repo,
+  worktree: Worktree,
+  snapshot?: ArbiterSnapshot | null
+): ArbiterWorkspaceDragGroup | null {
+  if (isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)) {
+    return null
+  }
+  return isPhysicalArbiterWorkspaceRow(repo, worktree, snapshot) ? 'physical' : 'virtual'
+}
+
+export function sortArbiterSectionRows(
+  section: ArbiterWorkspaceSection,
+  snapshot?: ArbiterSnapshot | null
+): void {
+  if (section.repo.kind !== 'folder') {
+    return
+  }
+  const rank = ({ worktree }: WorktreeRow): number => {
+    if (isDefaultArbiterWorkspaceRow(section.repo, worktree, snapshot)) {
+      return 0
+    }
+    return isPhysicalArbiterWorkspaceRow(section.repo, worktree, snapshot) ? 1 : 2
+  }
+  section.rows.sort((a, b) => rank(a) - rank(b))
+}
+
+export function visibleArbiterSectionRows(
+  sections: readonly ArbiterWorkspaceSection[],
+  snapshots: ReadonlyMap<ExecutionHostId, ArbiterSnapshot | null>,
+  collapsedProjects: ReadonlySet<string>,
+  collapsedPhysicalGroups: ReadonlySet<string>
+): WorktreeRow[] {
+  return sections.flatMap((section) => {
+    if (collapsedProjects.has(section.key)) {
+      return []
+    }
+    if (!collapsedPhysicalGroups.has(section.key)) {
+      return section.rows
+    }
+    const snapshot = snapshots.get(section.host)
+    return section.rows.filter(
+      (row) => !isPhysicalArbiterWorkspaceRow(section.repo, row.worktree, snapshot)
+    )
+  })
 }
 
 function readStrictMonotonicRanks(rows: readonly WorktreeRow[]): Map<string, number> | undefined {
@@ -70,47 +131,82 @@ export function buildArbiterWorkspaceReorderUpdates(args: {
     return null
   }
 
-  const reorderableOf = (section: ArbiterWorkspaceSection): WorktreeRow[] =>
-    section.rows.filter(
-      (row) =>
-        !isDefaultArbiterWorkspaceRow(section.repo, row.worktree, snapshots.get(section.host))
-    )
-
-  const reorderableRows = reorderableOf(targetSection)
-  if (reorderableRows.length < 2 || !reorderableRows.some((row) => row.rowKey === sourceRowKey)) {
-    return null
-  }
-
+  const targetSnapshot = snapshots.get(targetSection.host)
+  const sourceRow = targetSection.rows.find((row) => row.rowKey === sourceRowKey)
   const targetRow = targetSection.rows.find((row) => row.rowKey === targetRowKey)
-  if (!targetRow) {
+  if (!sourceRow || !targetRow) {
     return null
   }
-  const targetIsDefault = isDefaultArbiterWorkspaceRow(
+  const sourceGroup = getArbiterWorkspaceDragGroup(
+    targetSection.repo,
+    sourceRow.worktree,
+    targetSnapshot
+  )
+  const targetGroup = getArbiterWorkspaceDragGroup(
     targetSection.repo,
     targetRow.worktree,
-    snapshots.get(targetSection.host)
+    targetSnapshot
   )
-  let dropIndex = 0
-  if (!targetIsDefault) {
-    const targetIndex = reorderableRows.findIndex((row) => row.rowKey === targetRowKey)
-    if (targetIndex === -1) {
-      return null
-    }
-    dropIndex = position === 'after' ? targetIndex + 1 : targetIndex
+  if (!sourceGroup || sourceGroup !== targetGroup) {
+    return null
   }
 
-  const sectionsForWrite = sortBy === 'manual' ? [targetSection] : sections
-  const groups = sectionsForWrite.map((section) => ({
-    key: section.key,
-    worktreeIds: reorderableOf(section).map((row) => row.rowKey)
-  }))
+  const groupKeyOf = (sectionKey: string, group: ArbiterWorkspaceDragGroup): string =>
+    `${sectionKey}\0${group}`
+  const rowsInGroup = (
+    section: ArbiterWorkspaceSection,
+    group: ArbiterWorkspaceDragGroup
+  ): WorktreeRow[] =>
+    section.rows.filter(
+      (row) =>
+        getArbiterWorkspaceDragGroup(section.repo, row.worktree, snapshots.get(section.host)) ===
+        group
+    )
+
+  const reorderableRows = rowsInGroup(targetSection, sourceGroup)
+  if (reorderableRows.length < 2) {
+    return null
+  }
+  const targetIndex = reorderableRows.findIndex((row) => row.rowKey === targetRowKey)
+  if (targetIndex === -1) {
+    return null
+  }
+  const dropIndex = position === 'after' ? targetIndex + 1 : targetIndex
+
+  const groups: { key: string; worktreeIds: string[] }[] = []
+  const rowOwnerByKey = new Map<string, { host: ExecutionHostId; worktreeId: string }>()
+  if (sortBy === 'manual') {
+    groups.push({
+      key: groupKeyOf(sourceSectionKey, sourceGroup),
+      worktreeIds: reorderableRows.map((row) => row.rowKey)
+    })
+    for (const row of reorderableRows) {
+      rowOwnerByKey.set(row.rowKey, { host: targetSection.host, worktreeId: row.worktree.id })
+    }
+  } else {
+    for (const section of sections) {
+      for (const group of ['physical', 'virtual'] as const) {
+        const groupedRows = rowsInGroup(section, group)
+        if (!groupedRows.length) {
+          continue
+        }
+        groups.push({
+          key: groupKeyOf(section.key, group),
+          worktreeIds: groupedRows.map((row) => row.rowKey)
+        })
+        for (const row of groupedRows) {
+          rowOwnerByKey.set(row.rowKey, { host: section.host, worktreeId: row.worktree.id })
+        }
+      }
+    }
+  }
   const allWorktreeIds = groups.flatMap((group) => group.worktreeIds)
   const rankByWorktreeId =
     sortBy === 'manual' ? readStrictMonotonicRanks(reorderableRows) : undefined
 
   const result = buildManualOrderUpdatesForVisibleGroups({
     groups,
-    sourceGroupKey: sourceSectionKey,
+    sourceGroupKey: groupKeyOf(sourceSectionKey, sourceGroup),
     draggedIds: [sourceRowKey],
     dropIndex,
     now,
@@ -119,13 +215,6 @@ export function buildArbiterWorkspaceReorderUpdates(args: {
   })
   if (!result.changed || result.updates.size === 0) {
     return null
-  }
-
-  const rowOwnerByKey = new Map<string, { host: ExecutionHostId; worktreeId: string }>()
-  for (const section of sectionsForWrite) {
-    for (const row of reorderableOf(section)) {
-      rowOwnerByKey.set(row.rowKey, { host: section.host, worktreeId: row.worktree.id })
-    }
   }
 
   const updates: WorktreeMetaBatchUpdate[] = []

@@ -71,15 +71,17 @@ export async function importAggregateRoot(
       throw new Error('根工作区已绑定物理目录')
     }
     const sidecar = getArbiterStore()
+    const existingProject = sidecar.getSnapshot().projects[repo.id]
     const project: ArbiterAggregateProject = {
-      ...(sidecar.getSnapshot().projects[repo.id] ?? {
+      ...(existingProject ?? {
         specHub: null,
         branchNaming: {
           specHubTemplate: DEFAULT_BRANCH_TEMPLATE,
           codeRepoTemplate: DEFAULT_BRANCH_TEMPLATE,
           repoOverrides: {}
         },
-        repoBaseBranches: {}
+        repoBaseBranches: {},
+        rootWorkspaceDismissed: true
       }),
       repoId: repo.id,
       executionHostId: LOCAL,
@@ -87,23 +89,41 @@ export async function importAggregateRoot(
       discoveredRepos,
       lastScannedAt: Date.now()
     }
-    await sidecar.update((draft) => {
-      draft.projects[repo.id] = project
-      draft.workspaces[worktreeId] = {
-        repoId: repo.id,
-        worktreeId,
-        kind: 'virtual',
-        executionHostId: LOCAL,
-        isDefault: true,
-        subRepoMeta: {}
-      }
-    })
-    try {
-      ctx.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+    if (!existingProject) {
+      const instanceId = randomUUID()
+      const defaultWorktreeId = getFolderWorkspaceInstanceId(repo, instanceId)
+      const now = Date.now()
+      const defaultTarget = hostWorktreeTargetForRepo(defaultWorktreeId, repo)
+      ctx.store.setWorktreeMeta(defaultTarget, {
         ...getProjectHostSetupWorktreeMeta(ctx.store.getProjectHostSetups(), repo),
+        instanceId,
         displayName: '默认',
-        displayNameIsPinned: true
+        displayNameIsPinned: true,
+        createdAt: now,
+        lastActivityAt: now
       })
+      try {
+        await sidecar.update((draft) => {
+          draft.projects[repo.id] = project
+          draft.workspaces[defaultWorktreeId] = {
+            repoId: repo.id,
+            worktreeId: defaultWorktreeId,
+            kind: 'virtual',
+            executionHostId: LOCAL,
+            isDefault: false,
+            subRepoMeta: {}
+          }
+        })
+      } catch (error) {
+        ctx.store.removeWorktreeMeta(defaultTarget)
+        throw error
+      }
+    } else {
+      await sidecar.update((draft) => {
+        draft.projects[repo.id] = project
+      })
+    }
+    try {
       const { recoveredCount } = await syncWorktreeContainers(ctx, repo, project)
       return {
         repoId: repo.id,
@@ -111,7 +131,7 @@ export async function importAggregateRoot(
         recoveredContainers: recoveredCount
       }
     } finally {
-      // Sidecar 已提交，即使原生元数据写入或反推失败也要在解锁前发布。
+      // Sidecar 已提交，即使容器反推失败也要在解锁前发布。
       notify(ctx, repo.id)
     }
   })
@@ -124,8 +144,8 @@ export async function createVirtualWorkspace(
   { name }: ArbiterParams['createVirtualWorkspace']
 ): Promise<ArbiterResults['createVirtualWorkspace']> {
   const displayName = name.trim()
-  if (!displayName || displayName === '默认') {
-    throw new Error('请输入有效的虚拟空间名称')
+  if (!displayName) {
+    throw new Error('请输入有效的会话分组名称')
   }
   const instanceId = randomUUID()
   const worktreeId = getFolderWorkspaceInstanceId(repo, instanceId)

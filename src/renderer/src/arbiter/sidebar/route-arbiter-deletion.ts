@@ -100,7 +100,7 @@ export function routeArbiterDeletion(
       if (!project && !workspace) {
         continue
       }
-      if (!workspace && project && !target.isMainWorktree) {
+      if (!workspace && project) {
         if (!target.taskFolderRoot) {
           hasVirtual = true
           continue
@@ -122,15 +122,6 @@ export function routeArbiterDeletion(
         (workspace.kind === 'virtual' && target.taskFolderRoot)
       ) {
         showWorkspaceListChangedToast()
-        return
-      }
-      if (workspace.isDefault || target.isMainWorktree) {
-        toast.error(
-          translate(
-            'arbiter.sidebar.defaultProtected',
-            'The default virtual space cannot be deleted.'
-          )
-        )
         return
       }
       if (workspace.kind === 'virtual') {

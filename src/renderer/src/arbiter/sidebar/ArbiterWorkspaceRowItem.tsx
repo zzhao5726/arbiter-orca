@@ -30,7 +30,6 @@ type Props = {
   workspace?: ArbiterWorkspaceExt
   row: WorktreeRow
   active: boolean
-  protectedDefault: boolean
   dragGroup: ArbiterWorkspaceDragGroup | null
   canDragRow: boolean
   canAcceptDrop: boolean
@@ -59,7 +58,6 @@ export function ArbiterWorkspaceRowItem({
   workspace,
   row,
   active,
-  protectedDefault,
   dragGroup,
   canDragRow,
   canAcceptDrop,
@@ -89,7 +87,6 @@ export function ArbiterWorkspaceRowItem({
       renameRowKey={rowKey}
       hideRepoBadge
       nativeDragEnabled={false}
-      affiliateListMode={protectedDefault}
       compactLine={!!project}
       onActivate={() => onSelect(worktree)}
     />

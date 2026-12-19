@@ -8,8 +8,7 @@ import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/o
 import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import {
   getRepoExecutionHostId,
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
+  isRepoOnCatalogHost
 } from '../../../../shared/execution-host/execution-host'
 import {
   hostWorktreeTargetForRepo,
@@ -64,41 +63,30 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
   // Container discovery runs at host binding/import; this synchronous catalog reads its projection.
   const sidecar =
     isRepoOnCatalogHost(repo) && !isWslMoveRepoBlocked(repo) ? getArbiterStore() : null
-  const rootId = sidecar?.getSnapshot().projects[repo.id] ? getFolderWorkspaceRootId(repo) : null
-  if (sidecar && rootId && !sidecar.getSnapshot().workspaces[rootId]?.isDefault) {
-    void sidecar
-      .update(({ workspaces }) => {
-        workspaces[rootId] = {
-          repoId: repo.id,
-          worktreeId: rootId,
-          executionHostId: LOCAL_EXECUTION_HOST_ID,
-          kind: 'virtual',
-          isDefault: true,
-          subRepoMeta: {}
-        }
-      })
-      .catch((error) => console.error('[arbiter] default workspace', rootId, error))
-  }
+  const arbiterProject = sidecar?.getSnapshot().projects[repo.id]
+  const rootId = arbiterProject ? getFolderWorkspaceRootId(repo) : null
   const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
+  const visibleIds =
+    arbiterProject?.rootWorkspaceDismissed && rootId ? ids.filter((id) => id !== rootId) : ids
   const ownership = getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-  return ids
+  return visibleIds
     .map((worktreeId) => {
       const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, metadata, ownerCount)
       const ownershipUpdates = getWorkspaceOwnershipUpdates(ownership, existing)
-      const repairDefault =
-        worktreeId === rootId && (existing?.displayName !== '默认' || !existing.displayNameIsPinned)
       const meta =
-        existing?.instanceId && !repairDefault && Object.keys(ownershipUpdates).length === 0
+        existing?.instanceId && Object.keys(ownershipUpdates).length === 0
           ? existing
           : writeMeta(worktreeId, {
               instanceId:
                 existing?.instanceId ?? getFolderWorkspaceInstanceIdentity(repo, worktreeId),
               ...ownershipUpdates,
-              ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() }),
-              ...(repairDefault ? { displayName: '默认', displayNameIsPinned: true } : {})
+              ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
             })
-      return mergeFolderWorkspace(repo, worktreeId, meta)
+      const workspace = mergeFolderWorkspace(repo, worktreeId, meta)
+      return arbiterProject && worktreeId === rootId
+        ? { ...workspace, isMainWorktree: false }
+        : workspace
     })
     .sort((a, b) => {
       if (a.isMainWorktree) {

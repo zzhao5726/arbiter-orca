@@ -7,27 +7,56 @@ import type { WorkspaceSortBy } from '../../../../shared/workspace-view/workspac
 import type { Worktree } from '../../../../shared/worktree/types'
 
 export const ARBITER_WORKSPACE_DRAG_TYPE = 'application/x-arbiter-workspace-key'
+export const ARBITER_COLLAPSED_PROJECTS_KEY = 'orca.arbiter.sidebar.collapsedProjects'
+export const ARBITER_EXPANDED_GROUPS_KEY = 'orca.arbiter.sidebar.expandedGroups'
 
 export type ArbiterWorkspaceDragGroup = 'physical' | 'virtual'
+
+export function arbiterGroupKey(sectionKey: string, group: ArbiterWorkspaceDragGroup): string {
+  return `${sectionKey}:${group}`
+}
+
+export function readStoredKeySet(storageKey: string): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(storageKey)
+    if (!raw) {
+      return new Set()
+    }
+    const parsed: unknown = JSON.parse(raw)
+    return new Set(
+      Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []
+    )
+  } catch {
+    return new Set()
+  }
+}
+
+export function writeStoredKeySet(storageKey: string, value: ReadonlySet<string>): void {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify([...value]))
+  } catch {
+    // 忽略浏览器存储配额或禁用异常，保留内存态折叠状态。
+  }
+}
+
+export function toggleStoredKey(
+  storageKey: string,
+  current: ReadonlySet<string>,
+  key: string
+): Set<string> {
+  const next = new Set(current)
+  if (!next.delete(key)) {
+    next.add(key)
+  }
+  writeStoredKeySet(storageKey, next)
+  return next
+}
 
 export type ArbiterWorkspaceSection = {
   key: string
   host: ExecutionHostId
   repo: Repo
   rows: WorktreeRow[]
-}
-
-export function isDefaultArbiterWorkspaceRow(
-  repo: Repo,
-  worktree: Worktree,
-  snapshot?: ArbiterSnapshot | null
-): boolean {
-  const project = repo.kind === 'folder' ? snapshot?.projects[repo.id] : undefined
-  const workspace = project ? snapshot?.workspaces[worktree.id] : undefined
-  return (
-    workspace?.isDefault ??
-    (repo.kind === 'folder' && worktree.isMainWorktree && (!snapshot || !!project))
-  )
 }
 
 export function isPhysicalArbiterWorkspaceRow(
@@ -47,7 +76,7 @@ export function getArbiterWorkspaceDragGroup(
   worktree: Worktree,
   snapshot?: ArbiterSnapshot | null
 ): ArbiterWorkspaceDragGroup | null {
-  if (isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)) {
+  if (!(repo.kind === 'folder' && snapshot?.projects[repo.id]) && worktree.isMainWorktree) {
     return null
   }
   return isPhysicalArbiterWorkspaceRow(repo, worktree, snapshot) ? 'physical' : 'virtual'
@@ -60,12 +89,8 @@ export function sortArbiterSectionRows(
   if (section.repo.kind !== 'folder') {
     return
   }
-  const rank = ({ worktree }: WorktreeRow): number => {
-    if (isDefaultArbiterWorkspaceRow(section.repo, worktree, snapshot)) {
-      return 0
-    }
-    return isPhysicalArbiterWorkspaceRow(section.repo, worktree, snapshot) ? 1 : 2
-  }
+  const rank = ({ worktree }: WorktreeRow): number =>
+    isPhysicalArbiterWorkspaceRow(section.repo, worktree, snapshot) ? 1 : 0
   section.rows.sort((a, b) => rank(a) - rank(b))
 }
 
@@ -73,18 +98,22 @@ export function visibleArbiterSectionRows(
   sections: readonly ArbiterWorkspaceSection[],
   snapshots: ReadonlyMap<ExecutionHostId, ArbiterSnapshot | null>,
   collapsedProjects: ReadonlySet<string>,
-  collapsedPhysicalGroups: ReadonlySet<string>
+  expandedGroups: ReadonlySet<string>
 ): WorktreeRow[] {
   return sections.flatMap((section) => {
     if (collapsedProjects.has(section.key)) {
       return []
     }
-    if (!collapsedPhysicalGroups.has(section.key)) {
+    const snapshot = snapshots.get(section.host)
+    if (section.repo.kind !== 'folder' || !snapshot?.projects[section.repo.id]) {
       return section.rows
     }
-    const snapshot = snapshots.get(section.host)
-    return section.rows.filter(
-      (row) => !isPhysicalArbiterWorkspaceRow(section.repo, row.worktree, snapshot)
+    const virtualExpanded = expandedGroups.has(arbiterGroupKey(section.key, 'virtual'))
+    const physicalExpanded = expandedGroups.has(arbiterGroupKey(section.key, 'physical'))
+    return section.rows.filter((row) =>
+      isPhysicalArbiterWorkspaceRow(section.repo, row.worktree, snapshot)
+        ? physicalExpanded
+        : virtualExpanded
     )
   })
 }

@@ -26,7 +26,6 @@ import {
 } from '../runtime/arbiter-workspace-client'
 import { getArbiterSnapshot, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
 import {
-  isDefaultArbiterWorkspaceRow,
   isPhysicalArbiterWorkspaceRow,
   type ArbiterWorkspaceDragGroup
 } from './arbiter-workspace-drag'
@@ -39,7 +38,8 @@ type Props = {
   repo: Repo
   rows: WorktreeRow[]
   collapsed: boolean
-  physicalGroupCollapsed: boolean
+  virtualGroupExpanded: boolean
+  physicalGroupExpanded: boolean
   canReorder: boolean
   isDragging: boolean
   dropPosition: 'before' | 'after' | null
@@ -56,6 +56,7 @@ type Props = {
   onDragEndWorkspace: () => void
   onClearWorkspaceDropIndicator: () => void
   onToggle: () => void
+  onToggleVirtualGroup: () => void
   onTogglePhysicalGroup: () => void
   activeKey?: string
   onSelect: (worktree: Worktree) => void
@@ -82,7 +83,8 @@ export function ArbiterAggregateProjectSection({
   repo,
   rows,
   collapsed,
-  physicalGroupCollapsed,
+  virtualGroupExpanded,
+  physicalGroupExpanded,
   canReorder,
   isDragging,
   dropPosition,
@@ -99,6 +101,7 @@ export function ArbiterAggregateProjectSection({
   onDragEndWorkspace,
   onClearWorkspaceDropIndicator,
   onToggle,
+  onToggleVirtualGroup,
   onTogglePhysicalGroup,
   activeKey,
   onSelect,
@@ -155,19 +158,19 @@ export function ArbiterAggregateProjectSection({
   const actions: ArbiterProjectHeaderAction[] = project
     ? [
         {
-          label: t('arbiter.project.newVirtual', 'New virtual space'),
+          label: t('arbiter.project.newVirtual', 'New session group'),
           icon: Layers,
           open: () => setDialog('virtual'),
           disabled: refreshing
         },
         {
-          label: t('arbiter.project.newPhysical', 'New physical workspace'),
+          label: t('arbiter.project.newPhysical', 'New task folder'),
           icon: FolderPlus,
           open: () => setDialog('physical'),
           disabled: refreshing
         },
         {
-          label: t('arbiter.project.refresh', 'Refresh source repos and workspace containers'),
+          label: t('arbiter.project.refresh', 'Refresh source repos and task folders'),
           icon: RefreshCw,
           open: () => void refreshProject(),
           disabled: refreshing
@@ -188,23 +191,18 @@ export function ArbiterAggregateProjectSection({
         }
       ]
 
-  const defaultRows: WorktreeRow[] = []
   const physicalRows: WorktreeRow[] = []
   const virtualRows: WorktreeRow[] = []
   if (project) {
     for (const row of rows) {
-      if (isDefaultArbiterWorkspaceRow(repo, row.worktree, snapshot)) {
-        defaultRows.push(row)
-      } else if (isPhysicalArbiterWorkspaceRow(repo, row.worktree, snapshot)) {
+      if (isPhysicalArbiterWorkspaceRow(repo, row.worktree, snapshot)) {
         physicalRows.push(row)
       } else {
         virtualRows.push(row)
       }
     }
   }
-  const reorderableCount = rows.filter(
-    ({ worktree }) => !isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)
-  ).length
+  const reorderableCount = rows.filter(({ worktree }) => !worktree.isMainWorktree).length
   const renderRow = (
     row: WorktreeRow,
     dragGroup: ArbiterWorkspaceDragGroup | null,
@@ -219,7 +217,6 @@ export function ArbiterAggregateProjectSection({
       workspace={project ? snapshot?.workspaces[row.worktree.id] : undefined}
       row={row}
       active={activeKey === row.rowKey}
-      protectedDefault={isDefaultArbiterWorkspaceRow(repo, row.worktree, snapshot)}
       dragGroup={dragGroup}
       canDragRow={canDragRow}
       canAcceptDrop={dragGroup !== null && draggedWorkspaceGroup === dragGroup}
@@ -274,7 +271,34 @@ export function ArbiterAggregateProjectSection({
       {!collapsed &&
         (project ? (
           <>
-            {defaultRows.map((row) => renderRow(row, null, false, false))}
+            {virtualRows.length > 0 && (
+              <div className="mb-1 ml-2">
+                <div className="flex items-center text-muted-foreground">
+                  <Button
+                    type="button"
+                    variant="ghost-inset"
+                    size="xs"
+                    className="min-w-0 flex-1 justify-start"
+                    aria-expanded={virtualGroupExpanded}
+                    onClick={onToggleVirtualGroup}
+                  >
+                    {virtualGroupExpanded ? <ChevronDown /> : <ChevronRight />}
+                    <span className="truncate">
+                      {t('arbiter.project.sessionGroups', 'Session groups ({{count}})', {
+                        count: virtualRows.length
+                      })}
+                    </span>
+                  </Button>
+                </div>
+                {virtualGroupExpanded && (
+                  <div className="mt-0.5 ml-2.5 border-l border-sidebar-border pl-1">
+                    {virtualRows.map((row) =>
+                      renderRow(row, 'virtual', virtualRows.length > 1, true)
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {physicalRows.length > 0 && (
               <div className="mb-1 ml-2">
                 <div className="flex items-center text-muted-foreground">
@@ -283,18 +307,18 @@ export function ArbiterAggregateProjectSection({
                     variant="ghost-inset"
                     size="xs"
                     className="min-w-0 flex-1 justify-start"
-                    aria-expanded={!physicalGroupCollapsed}
+                    aria-expanded={physicalGroupExpanded}
                     onClick={onTogglePhysicalGroup}
                   >
-                    {physicalGroupCollapsed ? <ChevronRight /> : <ChevronDown />}
+                    {physicalGroupExpanded ? <ChevronDown /> : <ChevronRight />}
                     <span className="truncate">
-                      {t('arbiter.project.workspacesGroup', 'Workspaces ({{count}})', {
+                      {t('arbiter.project.workspacesGroup', 'Task folders ({{count}})', {
                         count: physicalRows.length
                       })}
                     </span>
                   </Button>
                 </div>
-                {!physicalGroupCollapsed && (
+                {physicalGroupExpanded && (
                   <div className="mt-0.5 ml-2.5 border-l border-sidebar-border pl-1">
                     {physicalRows.map((row) =>
                       renderRow(row, 'physical', physicalRows.length > 1, true)
@@ -303,15 +327,14 @@ export function ArbiterAggregateProjectSection({
                 )}
               </div>
             )}
-            {virtualRows.map((row) => renderRow(row, 'virtual', virtualRows.length > 1, false))}
           </>
         ) : (
           rows.map((row) => {
-            const protectedDefault = isDefaultArbiterWorkspaceRow(repo, row.worktree, snapshot)
+            const protectedMain = row.worktree.isMainWorktree
             return renderRow(
               row,
-              protectedDefault ? null : 'virtual',
-              !protectedDefault && reorderableCount > 1,
+              protectedMain ? null : 'virtual',
+              !protectedMain && reorderableCount > 1,
               false
             )
           })

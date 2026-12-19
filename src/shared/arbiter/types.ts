@@ -42,6 +42,7 @@ export type ArbiterAggregateProject = {
   repoBaseBranches: Record<string, string>
   discoveredRepos: DiscoveredSourceRepo[]
   lastScannedAt?: number
+  rootWorkspaceDismissed?: boolean
 }
 
 export type BranchOrigin = 'created' | 'reused-local' | 'reused-remote' | 'recovered'

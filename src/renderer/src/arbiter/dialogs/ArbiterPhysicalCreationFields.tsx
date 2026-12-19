@@ -52,7 +52,7 @@ export function ArbiterPhysicalCreationFields({
   return (
     <>
       <Label className="flex-col items-start">
-        {t('arbiter.picker.name', 'Container name')}
+        {t('arbiter.picker.name', 'Task folder name')}
         <Input
           value={name}
           onChange={(event) => onNameChange(event.target.value)}
@@ -69,7 +69,7 @@ export function ArbiterPhysicalCreationFields({
             onChange={(event) => onSlugChange(event.target.value)}
             placeholder={t(
               'arbiter.picker.defaultName',
-              'Directory name & {slug} (default: container name)'
+              'Directory name & {slug} (default: task folder name)'
             )}
           />
         </Label>

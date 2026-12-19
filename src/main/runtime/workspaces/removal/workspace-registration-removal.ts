@@ -138,20 +138,26 @@ export async function removeOrphanOrFolderWorktree({
     return undefined
   }
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
-  if (removalTarget.id === getRuntimeFolderWorkspaceRootId(repo)) {
-    throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
-  }
+  const isRootId = removalTarget.id === getRuntimeFolderWorkspaceRootId(repo)
   const existingMeta =
     readWorktreeMetaForRepo(store, removalTarget.id, repo) ??
     store.getWorktreeMeta(removalTarget.id)
   if (removalHostId === 'local') {
     const worktreeId = removalTarget.id
     const workspace = await getLocalWorkspaceForRemoval(repo, worktreeId, existingMeta)
-    if (workspace?.kind === 'virtual') {
-      const sidecar = getArbiterStore()
+    const sidecar = getArbiterStore()
+    const isLegacyAggregateRoot =
+      isRootId && Boolean(sidecar.getSnapshot().projects[repo.id]) && !existingMeta?.taskFolderRoot
+    if (workspace?.kind === 'virtual' || isLegacyAggregateRoot) {
       return withWorktreeMutex(removalHostId, repo.id, async () => {
-        if (sidecar.getSnapshot().workspaces[worktreeId]?.isDefault !== false) {
-          throw new Error('虚拟空间已变更，请刷新后重试')
+        const snap = sidecar.getSnapshot()
+        const current = snap.workspaces[worktreeId]
+        const valid = isRootId
+          ? Boolean(snap.projects[repo.id]) &&
+            (!current || (current.repoId === repo.id && current.kind === 'virtual'))
+          : current?.repoId === repo.id && current.kind === 'virtual'
+        if (!valid) {
+          throw new Error('会话分组已变更，请刷新后重试')
         }
         await beforeCallerStop?.({})
         await teardownFolderWorkspacePtys(
@@ -166,6 +172,9 @@ export async function removeOrphanOrFolderWorktree({
         await runtime.removeWorktreeMetadataAndHistory(store, worktreeId, removalHostId)
         await sidecar.update((draft) => {
           delete draft.workspaces[worktreeId]
+          if (isRootId && draft.projects[repo.id]) {
+            draft.projects[repo.id].rootWorkspaceDismissed = true
+          }
         })
         runtime.invalidateResolvedWorktreeCache()
         runtime.notifyWorktreesChanged(repo.id)
@@ -173,6 +182,9 @@ export async function removeOrphanOrFolderWorktree({
         return {}
       })
     }
+  }
+  if (isRootId) {
+    throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({

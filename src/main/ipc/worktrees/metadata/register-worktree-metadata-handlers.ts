@@ -3,13 +3,9 @@ import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
-import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import {
   isWorkspaceKey,
   worktreeWorkspaceKey
@@ -87,20 +83,6 @@ export function registerWorktreeMetadataHandlers(
         : resolveWorktreeMetaOwner(store, args.worktreeId)
       if (!target) {
         return null
-      }
-      if (
-        target.hostId === LOCAL_EXECUTION_HOST_ID &&
-        'displayName' in sanitizedUpdates &&
-        sanitizedUpdates.displayName !== '默认'
-      ) {
-        const { projects, workspaces } = getArbiterStore().getSnapshot()
-        const project = projects[getRepoIdFromWorktreeId(target.id)]
-        if (
-          workspaces[target.id]?.isDefault ||
-          (project && target.id === composeWorktreeId(project.repoId, project.rootPath))
-        ) {
-          throw new Error('默认虚拟空间不可重命名')
-        }
       }
       // Checkout paths grant filesystem access and must only come from host operations.
       delete sanitizedUpdates.taskFolderMembers

@@ -5,6 +5,7 @@ import { runWithLaunchPath } from '../../startup/shell-environment/hydrate-shell
 import {
   markMacQuitAndInstallInFlight,
   isMacInstallerReady,
+  prepareRestart,
   setMacInstallPreflightInProgress
 } from '../mac-install/updater-mac-install'
 import { finishMacAdhocInstall } from '../mac-install/mac-adhoc-self-updater'
@@ -16,7 +17,6 @@ import { updaterCodedMessage } from '../../../shared/updater/updater-failure-cop
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { requestServeUpdateHandoff, failServeUpdateHandoff } from '../serve-update-handoff'
 import { UpdaterMacInstallPreflight } from '../mac-install/updater-mac-install-preflight'
-import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS, type UpdateInstallTrigger } from './updater-state'
 import { requiresTeamRelease } from '../releases/updater-release-policy'
 
@@ -122,7 +122,7 @@ export abstract class UpdaterInstallExecution extends UpdaterMacInstallPreflight
         }
         await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
         // Deferred staging begins inside the native install call below.
-        await (this.isMacStagingDeferredToInstall() ? prepareThisProcessShipItStaging() : null)
+        await (this.isMacStagingDeferredToInstall() ? prepareRestart() : null)
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
           version: pendingVersion || null
         })

@@ -3,12 +3,13 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { accessSync, constants, createWriteStream, existsSync } from 'node:fs'
-import { lstat, mkdir, readdir, realpath, rename, rm } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { parse } from 'yaml'
+import * as asar from '../../filesystem/asar-transparent-fs'
 import { getMainHttpClient } from '../../network/http-client'
 import { releaseSessionsForInstaller } from '../lifecycle/updater-installer-session-release'
 
@@ -93,18 +94,18 @@ async function ensureBundleInsideRoot(
   allowedRoot: string,
   targetApp: string
 ): Promise<void> {
-  const srcStat = await lstat(srcApp)
+  const srcStat = await asar.lstat(srcApp)
   if (srcStat.isSymbolicLink() || !srcStat.isDirectory()) {
     throw new Error(`Invalid extracted app bundle: ${srcApp}`)
   }
-  const [srcReal, rootReal] = await Promise.all([realpath(srcApp), realpath(allowedRoot)])
+  const [srcReal, rootReal] = await Promise.all([asar.realpath(srcApp), asar.realpath(allowedRoot)])
   if (srcReal !== rootReal && !srcReal.startsWith(`${rootReal}${sep}`)) {
     throw new Error(`Extracted bundle escapes staging root: ${srcReal}`)
   }
   if (!existsSync(targetApp)) {
     return
   }
-  const targetReal = await realpath(targetApp)
+  const targetReal = await asar.realpath(targetApp)
   const overlaps =
     srcReal === targetReal ||
     srcReal.startsWith(`${targetReal}${sep}`) ||
@@ -151,11 +152,11 @@ function selectMacZipManifestAsset(
 }
 
 async function findAppBundleInDir(dir: string, preferredName: string): Promise<string | null> {
-  const top = await readdir(dir, { withFileTypes: true })
+  const top = await asar.readdirWithFileTypes(dir)
   const subDirs = top.filter((e) => e.isDirectory() && !e.name.endsWith('.app'))
   const scanDirs = [dir, ...subDirs.map((e) => join(dir, e.name))]
   for (const current of scanDirs) {
-    const entries = current === dir ? top : await readdir(current, { withFileTypes: true })
+    const entries = current === dir ? top : await asar.readdirWithFileTypes(current)
     const match =
       entries.find((e) => e.isDirectory() && e.name === preferredName) ??
       entries.find((e) => e.isDirectory() && e.name.endsWith('.app'))
@@ -217,13 +218,13 @@ async function downloadAndVerifyZip(
     await finished(stream)
   } catch (error) {
     stream.destroy()
-    await rm(partPath, { force: true }).catch(() => {})
+    await asar.rm(partPath, { force: true }).catch(() => {})
     throw error
   }
 
-  await rename(partPath, zipPath)
+  await asar.rename(partPath, zipPath)
   if (hash.digest('base64') !== expectedSha512) {
-    await rm(zipPath, { force: true }).catch(() => {})
+    await asar.rm(zipPath, { force: true }).catch(() => {})
     throw new Error(`更新包 SHA-512 校验失败: ${basename(zipPath)}`)
   }
 }
@@ -254,7 +255,7 @@ export async function downloadAndStageMacAdhocUpdate(options: {
 
   const safeDir = options.version.replace(/[^0-9A-Za-z._-]/g, '_') || 'pending'
   const updateDir = join(app.getPath('userData'), 'arbiter-updates', safeDir)
-  await rm(updateDir, { recursive: true, force: true })
+  await asar.rm(updateDir, { recursive: true, force: true })
   await mkdir(updateDir, { recursive: true })
 
   const zipPath = join(updateDir, asset.name)
@@ -262,7 +263,7 @@ export async function downloadAndStageMacAdhocUpdate(options: {
   await downloadAndVerifyZip(zipUrl, zipPath, asset.sha512, asset.size, options.onProgress)
 
   const extractDir = join(updateDir, 'extracted')
-  await rm(extractDir, { recursive: true, force: true })
+  await asar.rm(extractDir, { recursive: true, force: true })
   await mkdir(extractDir, { recursive: true })
   await execFileAsync('ditto', ['-x', '-k', zipPath, extractDir])
 
@@ -271,7 +272,7 @@ export async function downloadAndStageMacAdhocUpdate(options: {
     throw new Error(`解压更新包后未找到 ${basename(targetApp)}`)
   }
   await ensureBundleInsideRoot(srcApp, extractDir, targetApp)
-  await rm(zipPath, { force: true }).catch(() => {})
+  await asar.rm(zipPath, { force: true }).catch(() => {})
   return { version: options.version, srcApp, extractDir, updateDir, targetApp }
 }
 
@@ -284,25 +285,25 @@ export async function finishMacAdhocInstall(
   await ensureBundleInsideRoot(staged.srcApp, staged.extractDir, staged.targetApp)
 
   const backupApp = `${staged.targetApp}.old`
-  await rm(backupApp, { recursive: true, force: true })
+  await asar.rm(backupApp, { recursive: true, force: true })
   if (existsSync(staged.targetApp)) {
-    await rename(staged.targetApp, backupApp)
+    await asar.rename(staged.targetApp, backupApp)
   }
 
   try {
     await execFileAsync('ditto', [staged.srcApp, staged.targetApp])
   } catch (error) {
-    await rm(staged.targetApp, { recursive: true, force: true }).catch(() => {})
+    await asar.rm(staged.targetApp, { recursive: true, force: true }).catch(() => {})
     if (existsSync(backupApp)) {
-      await rename(backupApp, staged.targetApp).catch(() => {})
+      await asar.rename(backupApp, staged.targetApp).catch(() => {})
     }
     throw error
   }
 
-  await rm(backupApp, { recursive: true, force: true }).catch(() => {})
+  await asar.rm(backupApp, { recursive: true, force: true }).catch(() => {})
   await execFileAsync('xattr', ['-dr', 'com.apple.quarantine', staged.targetApp]).catch(() => {})
   await execFileAsync('touch', [staged.targetApp]).catch(() => {})
-  await rm(staged.updateDir, { recursive: true, force: true }).catch(() => {})
+  await asar.rm(staged.updateDir, { recursive: true, force: true }).catch(() => {})
 
   releaseSessionsForInstaller()
   onCommit()

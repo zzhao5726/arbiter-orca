@@ -27,23 +27,23 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       short_sha: ${{ steps.meta.outputs.short_sha }}
+      upstream_version: ${{ steps.meta.outputs.upstream_version }}
+      upstream_sha: ${{ steps.meta.outputs.upstream_sha }}
+      prev_upstream_version: ${{ steps.meta.outputs.prev_upstream_version }}
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: package.json
+          sparse-checkout: |
+            package.json
+            config/scripts/release/arbiter
           persist-credentials: false
       - name: 生成统一发布版本号
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          base_version="$(node -p "require('./package.json').version")"
-          utc_stamp="$(date -u +%Y%m%d%H%M%S)"
-          version="${base_version}-arbiter.${utc_stamp}"
-          tag="v${version}"
-          short_sha="${GITHUB_SHA::7}"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          node config/scripts/release/arbiter/resolve-arbiter-release.mjs prepare
 
   preview:
     name: 构建 macOS (Apple Silicon)
@@ -178,6 +178,10 @@ jobs:
       actions: read
       pull-requests: read
     steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: config/scripts/release/arbiter
+          persist-credentials: false
       - name: 下载 macOS 产物
         uses: actions/download-artifact@v8
         with:
@@ -213,26 +217,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
           SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          UPSTREAM_VERSION: ${{ needs.prepare.outputs.upstream_version }}
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream_sha }}
+          PREV_UPSTREAM_VERSION: ${{ needs.prepare.outputs.prev_upstream_version }}
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            pr_file="$(mktemp)"
             notes_file="$(mktemp)"
-            if gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" > "$pr_file" 2>/dev/null; then
-              PR_FILE="$pr_file" NOTES_FILE="$notes_file" SHORT_SHA="$SHORT_SHA" node -e '
-                const fs = require("node:fs");
-                const prs = JSON.parse(fs.readFileSync(process.env.PR_FILE, "utf8"));
-                const pr = Array.isArray(prs)
-                  ? prs.find((p) => p && p.merged_at && p.base && p.base.ref === "release") ||
-                    prs.find((p) => p && p.merged_at)
-                  : null;
-                const body = typeof pr?.body === "string" ? pr.body.trim() : "";
-                if (body) {
-                  const meta = `来源 PR：#${pr.number} ${pr.title}（\`${process.env.SHORT_SHA}\`）`;
-                  fs.writeFileSync(process.env.NOTES_FILE, `${body}\n\n---\n${meta}\n`);
-                }
-              '
-            fi
+            NOTES_FILE="$notes_file" node config/scripts/release/arbiter/resolve-arbiter-release.mjs notes
             if [ -s "$notes_file" ]; then
               gh release create "$TAG" \
                 --repo "$GITHUB_REPOSITORY" \

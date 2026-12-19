@@ -35549,7 +35549,11 @@
   "arbiter": {
     "config": {
       "slug": "feature-{slug}-{change_id}",
-      "pathError": "填写需求总仓在宿主机上的绝对路径。",
+      "pathError": "请选择需求总仓在宿主机上的目录。",
+      "choosePath": "选择目录…",
+      "changePath": "更改",
+      "pickPathTitle": "选择需求总仓目录",
+      "pickPathHint": "在宿主机上定位到目标目录，然后点击选择文件夹。",
       "title": "聚合根项目设置",
       "location": "{{host}} · {{path}}",
       "hub": "需求总仓（SpecHub）",
@@ -35658,6 +35662,9 @@
       "creating": "正在创建",
       "create": "创建",
       "mounted": "已挂载子仓 ({{count}})",
+      "workspacesGroup": "工作空间 ({{count}})",
+      "expandWorkspace": "展开 {{name}}",
+      "collapseWorkspace": "折叠 {{name}}",
       "mount": "挂载子仓",
       "unmount": "卸载 {{repo}}",
       "specHub": "SpecHub"

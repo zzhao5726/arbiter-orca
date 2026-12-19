@@ -2,7 +2,11 @@
   "arbiter": {
     "config": {
       "slug": "feature-{slug}-{change_id}",
-      "pathError": "Enter the absolute path to SpecHub on the host.",
+      "pathError": "Choose the SpecHub directory on the host.",
+      "choosePath": "Choose folder…",
+      "changePath": "Change",
+      "pickPathTitle": "Choose requirements repository folder",
+      "pickPathHint": "Navigate to a directory on the host and click Select folder.",
       "title": "Aggregate root project settings",
       "location": "{{host}} · {{path}}",
       "hub": "Requirements repository (SpecHub)",
@@ -111,6 +115,9 @@
       "creating": "Creating",
       "create": "Create",
       "mounted": "Mounted subrepos ({{count}})",
+      "workspacesGroup": "Workspaces ({{count}})",
+      "expandWorkspace": "Expand {{name}}",
+      "collapseWorkspace": "Collapse {{name}}",
       "mount": "Mount subrepos",
       "unmount": "Unmount {{repo}}",
       "specHub": "SpecHub"

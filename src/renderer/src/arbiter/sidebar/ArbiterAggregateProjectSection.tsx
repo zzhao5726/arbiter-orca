@@ -1,19 +1,19 @@
-import { FolderPlus, Layers, Plus, RefreshCw, Settings, Terminal } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderPlus,
+  Layers,
+  Plus,
+  RefreshCw,
+  Settings
+} from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import WorktreeCardAgents from '@/components/sidebar/workspace-card/activity/WorktreeCardAgents'
-import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import { openHeaderCreateComposer } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
-import { getWorktreeOptionId } from '@/components/sidebar/worktree-list/rows/option-dom'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
-import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { ArbiterAggregateProject, ExecutionHostId } from '../../../../shared/arbiter/types'
-import { hasNativeFileDragTypes } from '../../../../shared/file-import/native-file-drop'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -25,9 +25,13 @@ import {
   emitArbiterWorkspacesChanged
 } from '../runtime/arbiter-workspace-client'
 import { getArbiterSnapshot, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
-import { ARBITER_WORKSPACE_DRAG_TYPE, isDefaultArbiterWorkspaceRow } from './arbiter-workspace-drag'
-import { ArbiterPhysicalWorkspaceSubRepos } from './ArbiterPhysicalWorkspaceSubRepos'
+import {
+  isDefaultArbiterWorkspaceRow,
+  isPhysicalArbiterWorkspaceRow,
+  type ArbiterWorkspaceDragGroup
+} from './arbiter-workspace-drag'
 import { ArbiterProjectHeaderRow, type ArbiterProjectHeaderAction } from './ArbiterProjectHeaderRow'
+import { ArbiterWorkspaceRowItem } from './ArbiterWorkspaceRowItem'
 
 type Props = {
   sectionKey: string
@@ -35,6 +39,7 @@ type Props = {
   repo: Repo
   rows: WorktreeRow[]
   collapsed: boolean
+  physicalGroupCollapsed: boolean
   canReorder: boolean
   isDragging: boolean
   dropPosition: 'before' | 'after' | null
@@ -43,14 +48,15 @@ type Props = {
   onDropProject: (key: string, position: 'before' | 'after') => void
   onDragEndProject: () => void
   draggedWorkspaceRowKey: string | null
-  isWorkspaceDragSourceSection: boolean
+  draggedWorkspaceGroup: ArbiterWorkspaceDragGroup | null
   workspaceDropIndicator: { rowKey: string; position: 'before' | 'after' } | null
-  onDragStartWorkspace: (rowKey: string) => void
+  onDragStartWorkspace: (rowKey: string, group: ArbiterWorkspaceDragGroup) => void
   onDragOverWorkspace: (rowKey: string, position: 'before' | 'after') => void
   onDropWorkspace: (rowKey: string, position: 'before' | 'after') => void
   onDragEndWorkspace: () => void
   onClearWorkspaceDropIndicator: () => void
   onToggle: () => void
+  onTogglePhysicalGroup: () => void
   activeKey?: string
   onSelect: (worktree: Worktree) => void
   ambiguousIds: ReadonlySet<string>
@@ -76,6 +82,7 @@ export function ArbiterAggregateProjectSection({
   repo,
   rows,
   collapsed,
+  physicalGroupCollapsed,
   canReorder,
   isDragging,
   dropPosition,
@@ -84,7 +91,7 @@ export function ArbiterAggregateProjectSection({
   onDropProject,
   onDragEndProject,
   draggedWorkspaceRowKey,
-  isWorkspaceDragSourceSection,
+  draggedWorkspaceGroup,
   workspaceDropIndicator,
   onDragStartWorkspace,
   onDragOverWorkspace,
@@ -92,6 +99,7 @@ export function ArbiterAggregateProjectSection({
   onDragEndWorkspace,
   onClearWorkspaceDropIndicator,
   onToggle,
+  onTogglePhysicalGroup,
   activeKey,
   onSelect,
   ambiguousIds
@@ -105,6 +113,16 @@ export function ArbiterAggregateProjectSection({
   } | null>(null)
   const project = scan && scan.previous === storedProject ? scan.current : storedProject
   const [refreshing, setRefreshing] = useState(false)
+  const [collapsedRows, setCollapsedRows] = useState(() => new Set<string>())
+  const toggleRowCollapse = (rowKey: string): void => {
+    setCollapsedRows((previous) => {
+      const next = new Set(previous)
+      if (!next.delete(rowKey)) {
+        next.add(rowKey)
+      }
+      return next
+    })
+  }
 
   function refreshProject(): Promise<void> {
     const target = { executionHostId, repoId: repo.id }
@@ -170,23 +188,56 @@ export function ArbiterAggregateProjectSection({
         }
       ]
 
+  const defaultRows: WorktreeRow[] = []
+  const physicalRows: WorktreeRow[] = []
+  const virtualRows: WorktreeRow[] = []
+  if (project) {
+    for (const row of rows) {
+      if (isDefaultArbiterWorkspaceRow(repo, row.worktree, snapshot)) {
+        defaultRows.push(row)
+      } else if (isPhysicalArbiterWorkspaceRow(repo, row.worktree, snapshot)) {
+        physicalRows.push(row)
+      } else {
+        virtualRows.push(row)
+      }
+    }
+  }
   const reorderableCount = rows.filter(
     ({ worktree }) => !isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)
   ).length
-  const isSameSectionWorkspaceDrag = (types: readonly string[]): boolean =>
-    isWorkspaceDragSourceSection &&
-    !hasNativeFileDragTypes(types) &&
-    types.includes(ARBITER_WORKSPACE_DRAG_TYPE)
-  const dropPositionOf = (
-    event: React.DragEvent<HTMLDivElement>,
-    protectedDefault: boolean
-  ): 'before' | 'after' => {
-    if (protectedDefault) {
-      return 'after'
-    }
-    const rect = event.currentTarget.getBoundingClientRect()
-    return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-  }
+  const renderRow = (
+    row: WorktreeRow,
+    dragGroup: ArbiterWorkspaceDragGroup | null,
+    canDragRow: boolean,
+    indented: boolean
+  ): React.JSX.Element => (
+    <ArbiterWorkspaceRowItem
+      key={row.rowKey}
+      executionHostId={executionHostId}
+      repo={repo}
+      project={project}
+      workspace={project ? snapshot?.workspaces[row.worktree.id] : undefined}
+      row={row}
+      active={activeKey === row.rowKey}
+      protectedDefault={isDefaultArbiterWorkspaceRow(repo, row.worktree, snapshot)}
+      dragGroup={dragGroup}
+      canDragRow={canDragRow}
+      canAcceptDrop={dragGroup !== null && draggedWorkspaceGroup === dragGroup}
+      isDraggingRow={draggedWorkspaceRowKey === row.rowKey}
+      dropPosition={
+        workspaceDropIndicator?.rowKey === row.rowKey ? workspaceDropIndicator.position : null
+      }
+      rowCollapsed={collapsedRows.has(row.rowKey)}
+      indented={indented}
+      ambiguousIds={ambiguousIds}
+      onSelect={onSelect}
+      onToggleRowCollapse={() => toggleRowCollapse(row.rowKey)}
+      onDragStartWorkspace={onDragStartWorkspace}
+      onDragOverWorkspace={onDragOverWorkspace}
+      onDropWorkspace={onDropWorkspace}
+      onDragEndWorkspace={onDragEndWorkspace}
+    />
+  )
 
   return (
     <div
@@ -194,7 +245,7 @@ export function ArbiterAggregateProjectSection({
       aria-label={repo.displayName}
       onDragLeave={(event) => {
         if (
-          isWorkspaceDragSourceSection &&
+          draggedWorkspaceGroup !== null &&
           !(
             event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
           )
@@ -221,107 +272,50 @@ export function ArbiterAggregateProjectSection({
         onDragEndProject={onDragEndProject}
       />
       {!collapsed &&
-        rows.map(({ worktree, rowKey, sectionKey }) => {
-          const workspace = project && snapshot?.workspaces[worktree.id]
-          const active = activeKey === rowKey
-          const protectedDefault = isDefaultArbiterWorkspaceRow(repo, worktree, snapshot)
-          const canDragRow = !protectedDefault && reorderableCount > 1
-          const isDraggingRow = draggedWorkspaceRowKey === rowKey
-          const rowDropPosition =
-            workspaceDropIndicator?.rowKey === rowKey ? workspaceDropIndicator.position : null
-          return (
-            <div
-              key={rowKey}
-              id={getWorktreeOptionId(rowKey)}
-              role="option"
-              aria-selected={active}
-              aria-current={active ? 'page' : undefined}
-              data-worktree-id={worktree.id}
-              data-worktree-host-identity={rowKey}
-              data-worktree-row-key={rowKey}
-              data-worktree-section-key={sectionKey}
-              onDragOver={(event) => {
-                if (!isSameSectionWorkspaceDrag(event.dataTransfer.types)) {
-                  return
-                }
-                event.preventDefault()
-                event.stopPropagation()
-                event.dataTransfer.dropEffect = 'move'
-                onDragOverWorkspace(rowKey, dropPositionOf(event, protectedDefault))
-              }}
-              onDrop={(event) => {
-                if (!isSameSectionWorkspaceDrag(event.dataTransfer.types)) {
-                  return
-                }
-                event.preventDefault()
-                event.stopPropagation()
-                onDropWorkspace(rowKey, dropPositionOf(event, protectedDefault))
-              }}
-              className={cn('relative mb-1 ml-2', isDraggingRow && 'opacity-50')}
-            >
-              {rowDropPosition && (
-                <div
-                  aria-hidden="true"
-                  className={cn(
-                    'pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary',
-                    rowDropPosition === 'before' ? 'top-0' : 'bottom-0'
-                  )}
-                />
-              )}
-              <div
-                draggable={canDragRow}
-                onDragStart={(event) => {
-                  if (!canDragRow) {
-                    return
-                  }
-                  if (
-                    event.target instanceof Element &&
-                    event.target.closest('input, textarea, [contenteditable="true"]')
-                  ) {
-                    event.preventDefault()
-                    return
-                  }
-                  event.stopPropagation()
-                  event.dataTransfer.effectAllowed = 'move'
-                  event.dataTransfer.setData(ARBITER_WORKSPACE_DRAG_TYPE, rowKey)
-                  onDragStartWorkspace(rowKey)
-                }}
-                onDragEnd={(event) => {
-                  event.stopPropagation()
-                  onDragEndWorkspace()
-                }}
-              >
-                <WorktreeCard
-                  repo={repo}
-                  worktree={worktree}
-                  isActive={active}
-                  activationRowKey={rowKey}
-                  renameRowKey={rowKey}
-                  hideRepoBadge
-                  nativeDragEnabled={false}
-                  affiliateListMode={protectedDefault}
-                  compactLine={!!project}
-                  onActivate={() => onSelect(worktree)}
-                />
+        (project ? (
+          <>
+            {defaultRows.map((row) => renderRow(row, null, false, false))}
+            {physicalRows.length > 0 && (
+              <div className="mb-1 ml-2">
+                <div className="flex items-center text-muted-foreground">
+                  <Button
+                    type="button"
+                    variant="ghost-inset"
+                    size="xs"
+                    className="min-w-0 flex-1 justify-start"
+                    aria-expanded={!physicalGroupCollapsed}
+                    onClick={onTogglePhysicalGroup}
+                  >
+                    {physicalGroupCollapsed ? <ChevronRight /> : <ChevronDown />}
+                    <span className="truncate">
+                      {t('arbiter.project.workspacesGroup', 'Workspaces ({{count}})', {
+                        count: physicalRows.length
+                      })}
+                    </span>
+                  </Button>
+                </div>
+                {!physicalGroupCollapsed && (
+                  <div className="mt-0.5 ml-2.5 border-l border-sidebar-border pl-1">
+                    {physicalRows.map((row) =>
+                      renderRow(row, 'physical', physicalRows.length > 1, true)
+                    )}
+                  </div>
+                )}
               </div>
-              {project && workspace?.kind === 'physical' && (
-                <ArbiterPhysicalWorkspaceSubRepos
-                  executionHostId={executionHostId}
-                  project={project}
-                  workspace={workspace}
-                  worktree={worktree}
-                />
-              )}
-              {project && (
-                <WorkspaceActivity
-                  worktree={worktree}
-                  executionHostId={executionHostId}
-                  ambiguousIds={ambiguousIds}
-                />
-              )}
-            </div>
-          )
-        })}
+            )}
+            {virtualRows.map((row) => renderRow(row, 'virtual', virtualRows.length > 1, false))}
+          </>
+        ) : (
+          rows.map((row) => {
+            const protectedDefault = isDefaultArbiterWorkspaceRow(repo, row.worktree, snapshot)
+            return renderRow(
+              row,
+              protectedDefault ? null : 'virtual',
+              !protectedDefault && reorderableCount > 1,
+              false
+            )
+          })
+        ))}
       {project && dialog === 'virtual' && (
         <ArbiterVirtualWorkspaceDialog
           executionHostId={executionHostId}
@@ -345,46 +339,6 @@ export function ArbiterAggregateProjectSection({
           onClose={close}
         />
       )}
-    </div>
-  )
-}
-
-function WorkspaceActivity({
-  worktree,
-  executionHostId,
-  ambiguousIds
-}: Pick<Props, 'executionHostId' | 'ambiguousIds'> & { worktree: Worktree }): React.JSX.Element {
-  const tabs = useAppStoreEntry('unifiedTabsByWorktree', worktree.id)
-  return (
-    <div className="ml-4">
-      {tabs?.map((tab) => {
-        if (
-          tab.contentType !== 'terminal' ||
-          !isUnifiedTabOwnedByWorktree(tab, worktree, ambiguousIds)
-        ) {
-          return null
-        }
-        return (
-          <Button
-            key={tab.id}
-            size="xs"
-            variant="ghost-muted-inset"
-            className="flex w-full justify-start"
-            onClick={() =>
-              revealTerminalPane({
-                worktreeId: worktree.id,
-                executionHostId,
-                tabId: tab.entityId,
-                leafId: null
-              })
-            }
-          >
-            <Terminal />
-            <span className="truncate">{tab.customLabel || tab.label}</span>
-          </Button>
-        )
-      })}
-      <WorktreeCardAgents worktreeId={worktree.id} executionHostId={executionHostId} />
     </div>
   )
 }

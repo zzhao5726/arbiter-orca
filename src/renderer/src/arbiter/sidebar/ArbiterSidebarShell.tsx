@@ -38,13 +38,29 @@ import {
 } from '../store/use-arbiter-workspace-store'
 import {
   buildArbiterWorkspaceReorderUpdates,
-  isDefaultArbiterWorkspaceRow
+  sortArbiterSectionRows,
+  visibleArbiterSectionRows,
+  type ArbiterWorkspaceDragGroup
 } from './arbiter-workspace-drag'
 import { ArbiterAggregateProjectSection } from './ArbiterAggregateProjectSection'
+
+function toggleSetKey(
+  setter: React.Dispatch<React.SetStateAction<Set<string>>>,
+  key: string
+): void {
+  setter((previous) => {
+    const next = new Set(previous)
+    if (!next.delete(key)) {
+      next.add(key)
+    }
+    return next
+  })
+}
 
 export function ArbiterSidebarShell(): React.JSX.Element {
   const t = useTranslate()
   const [collapsed, setCollapsed] = useState(() => new Set<string>())
+  const [collapsedPhysicalGroups, setCollapsedPhysicalGroups] = useState(() => new Set<string>())
   const [draggedKey, setDraggedKey] = useState<string | null>(null)
   const [dropIndicator, setDropIndicator] = useState<{
     key: string
@@ -53,6 +69,7 @@ export function ArbiterSidebarShell(): React.JSX.Element {
   const [draggedWorkspace, setDraggedWorkspace] = useState<{
     sectionKey: string
     rowKey: string
+    group: ArbiterWorkspaceDragGroup
   } | null>(null)
   const [workspaceDropIndicator, setWorkspaceDropIndicator] = useState<{
     sectionKey: string
@@ -146,35 +163,24 @@ export function ArbiterSidebarShell(): React.JSX.Element {
       })
     }
     for (const section of sections) {
-      if (section.repo.kind !== 'folder') {
-        continue
-      }
-      const snapshot = snapshots.get(section.host)
-      const rank = ({ worktree }: WorktreeRow): number => {
-        if (isDefaultArbiterWorkspaceRow(section.repo, worktree, snapshot)) {
-          return 0
-        }
-        if (sortBy === 'manual') {
-          return 1
-        }
-        const ext = snapshot?.workspaces[worktree.id]
-        return (ext ? ext.kind === 'physical' : worktree.taskFolderRoot) ? 2 : 1
-      }
-      section.rows.sort((a, b) => rank(a) - rank(b))
+      sortArbiterSectionRows(section, snapshots.get(section.host))
     }
-    return { sections, rows: sections.flatMap(({ key, rows }) => (collapsed.has(key) ? [] : rows)) }
+    return {
+      sections,
+      rows: visibleArbiterSectionRows(sections, snapshots, collapsed, collapsedPhysicalGroups)
+    }
   }, [
     repos,
     repoMap,
     scope,
     projects,
     defaultHostId,
-    sortBy,
     visibleWorktrees,
     allWorktrees,
     worktreeLineageById,
     snapshots,
-    collapsed
+    collapsed,
+    collapsedPhysicalGroups
   ])
 
   const origin = useSidebarCycleOrigin()
@@ -329,6 +335,7 @@ export function ArbiterSidebarShell(): React.JSX.Element {
             repo={repo}
             rows={rows}
             collapsed={collapsed.has(key)}
+            physicalGroupCollapsed={collapsedPhysicalGroups.has(key)}
             canReorder={canReorder}
             isDragging={draggedKey === key}
             dropPosition={dropIndicator?.key === key ? dropIndicator.position : null}
@@ -350,7 +357,9 @@ export function ArbiterSidebarShell(): React.JSX.Element {
             draggedWorkspaceRowKey={
               draggedWorkspace?.sectionKey === key ? draggedWorkspace.rowKey : null
             }
-            isWorkspaceDragSourceSection={draggedWorkspace?.sectionKey === key}
+            draggedWorkspaceGroup={
+              draggedWorkspace?.sectionKey === key ? draggedWorkspace.group : null
+            }
             workspaceDropIndicator={
               workspaceDropIndicator?.sectionKey === key
                 ? {
@@ -359,7 +368,9 @@ export function ArbiterSidebarShell(): React.JSX.Element {
                   }
                 : null
             }
-            onDragStartWorkspace={(rowKey) => setDraggedWorkspace({ sectionKey: key, rowKey })}
+            onDragStartWorkspace={(rowKey, group) =>
+              setDraggedWorkspace({ sectionKey: key, rowKey, group })
+            }
             onDragOverWorkspace={(rowKey, position) =>
               setWorkspaceDropIndicator((prev) =>
                 prev?.sectionKey === key && prev.rowKey === rowKey && prev.position === position
@@ -375,15 +386,8 @@ export function ArbiterSidebarShell(): React.JSX.Element {
             }}
             onDragEndWorkspace={clearWorkspaceDrag}
             onClearWorkspaceDropIndicator={clearWorkspaceDropIndicator}
-            onToggle={() =>
-              setCollapsed((previous) => {
-                const next = new Set(previous)
-                if (!next.delete(key)) {
-                  next.add(key)
-                }
-                return next
-              })
-            }
+            onToggle={() => toggleSetKey(setCollapsed, key)}
+            onTogglePhysicalGroup={() => toggleSetKey(setCollapsedPhysicalGroups, key)}
             activeKey={activeKey}
             ambiguousIds={ambiguousIds}
             onSelect={selection.selectWorktree}

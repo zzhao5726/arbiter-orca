@@ -14,7 +14,11 @@ import type {
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost
+} from '../../../../shared/execution-host/execution-host'
+import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
@@ -68,12 +72,19 @@ function runtimeFolderWorkspaceRows(
   stamp: boolean
 ): Worktree[] {
   const expectedHostId = getRepoExecutionHostId(repo)
+  const arbiterProject =
+    isRepoOnCatalogHost(repo) && !isWslMoveRepoBlocked(repo)
+      ? getArbiterStore().getSnapshot().projects[repo.id]
+      : undefined
+  const rootId = arbiterProject ? getRuntimeFolderWorkspaceRootId(repo) : null
   const { ids, metadata: allMeta } = readFolderWorkspaceListing(store, repo, repoOwnerCount)
+  const visibleIds =
+    arbiterProject?.rootWorkspaceDismissed && rootId ? ids.filter((id) => id !== rootId) : ids
   const canWrite = stamp && !isWslMoveRepoBlocked(repo)
   const ownership = repo.linkedFolderProjectId
     ? getProjectHostSetupWorktreeMeta([], repo)
     : undefined
-  return ids.map((worktreeId) => {
+  return visibleIds.map((worktreeId) => {
     const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
     const updates = ownership ? getWorkspaceOwnershipUpdates(ownership, existing) : undefined
     const repair = updates && Object.keys(updates).length > 0
@@ -86,10 +97,13 @@ function runtimeFolderWorkspaceRows(
         ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
       })
     }
-    return {
+    const workspace = {
       ...mergeRuntimeFolderWorkspace(repo, worktreeId, meta),
       hostId: repoOwnerCount === 1 ? (meta.hostId ?? expectedHostId) : expectedHostId
     }
+    return arbiterProject && worktreeId === rootId
+      ? { ...workspace, isMainWorktree: false }
+      : workspace
   })
 }
 

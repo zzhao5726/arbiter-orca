@@ -27,7 +27,7 @@ export function applyArbiterTerminalEnv(input: {
   }
   const project = snapshot.projects[workspace.repoId]
   const meta = store.getWorktreeMetaForHost(worktreeId, 'local')
-  const name = workspace.isDefault ? '默认' : (workspace.containerName ?? meta?.displayName)
+  const name = workspace.containerName ?? meta?.displayName
   if (!project || !name) {
     return
   }

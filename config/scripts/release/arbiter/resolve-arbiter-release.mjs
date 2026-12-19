@@ -388,6 +388,22 @@ async function runPrepare() {
   }
 }
 
+export function formatMacSelfSignedCertSection(sha1 = '') {
+  const cleanSha1 = String(sha1).trim()
+  const sha1Note = cleanSha1 ? `（SHA-1：\`${cleanSha1}\`）` : ''
+  return [
+    '## macOS 证书信任（首次安装执行一次）',
+    '',
+    '本版本 macOS 安装包使用固定自签名代码签名证书签名；每台 Mac 只需信任一次公钥证书（不含私钥），后续同证书升级即可延续系统隐私权限与钥匙串授权。',
+    '',
+    `1. 从本页附件下载 \`arbiter-orca-codesign.cer\`${sha1Note}。`,
+    '2. 在终端执行一次：',
+    '   ```bash',
+    '   sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain ~/Downloads/arbiter-orca-codesign.cer',
+    '   ```'
+  ].join('\n')
+}
+
 async function runNotes() {
   const forkRepo = process.env.GITHUB_REPOSITORY || 'zzhao5726/arbiter-orca'
   const sha = process.env.GITHUB_SHA
@@ -452,6 +468,9 @@ async function runNotes() {
   const sections = []
   if (leadBody) {
     sections.push(leadBody)
+  }
+  if (process.env.MAC_SELF_SIGNED_CERT === 'true') {
+    sections.push(formatMacSelfSignedCertSection(process.env.MAC_SELF_SIGNED_SHA1))
   }
   if (newlyCovered.length > 0) {
     sections.push(formatUpstreamSection(newlyCovered, upstreamRepo))

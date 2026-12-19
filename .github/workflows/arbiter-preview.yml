@@ -51,6 +51,9 @@ jobs:
     if: github.repository == 'zzhao5726/arbiter-orca'
     runs-on: macos-latest
     timeout-minutes: 90
+    outputs:
+      mac_self_signed_cert: ${{ steps.macos_signing.outputs.self_signed_cert }}
+      mac_self_signed_sha1: ${{ steps.macos_signing.outputs.cert_sha1 }}
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       NODE_OPTIONS: --max-old-space-size=4096
@@ -73,13 +76,136 @@ jobs:
         run: |
           node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs darwin-arm64
           pnpm run ensure:electron-runtime
+      - name: 配置 macOS 代码签名钥匙串
+        id: macos_signing
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${APPLE_CERTIFICATE_P12_BASE64}" || -z "${APPLE_CODESIGN_IDENTITY}" ]]; then
+            echo "未检测到 Apple 签名 Secrets，将回退 ad-hoc 签名。"
+            {
+              echo "enabled=false"
+              echo "self_signed_cert=false"
+              echo "cert_sha1="
+            } >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          KEYCHAIN_PATH="${RUNNER_TEMP}/arbiter-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          P12_PATH="${RUNNER_TEMP}/arbiter-signing.p12"
+
+          security delete-keychain "${KEYCHAIN_PATH}" >/dev/null 2>&1 || true
+          rm -f "${KEYCHAIN_PATH}" "${P12_PATH}"
+
+          printf '%s' "${APPLE_CERTIFICATE_P12_BASE64}" | tr -d '[:space:]' | base64 --decode > "${P12_PATH}"
+
+          security create-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+          security import "${P12_PATH}" -P "${APPLE_CERTIFICATE_PASSWORD}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
+
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r line; do
+            kc="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')"
+            if [[ -n "$kc" ]]; then
+              EXISTING_KEYCHAINS+=("$kc")
+            fi
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "${KEYCHAIN_PATH}" "${EXISTING_KEYCHAINS[@]}"
+
+          rm -f "${P12_PATH}"
+
+          IDENTITIES="$(security find-identity -p codesigning "${KEYCHAIN_PATH}")"
+          CERT_SHA1="$(IDENTITY_NAME="${APPLE_CODESIGN_IDENTITY}" awk '
+            {
+              target = "\"" ENVIRON["IDENTITY_NAME"] "\""
+              if (index($0, target) > 0 && $2 ~ /^[0-9A-Fa-f]{40}$/) {
+                print $2
+                exit
+              }
+            }
+          ' <<< "${IDENTITIES}")"
+          if [[ -z "${CERT_SHA1}" ]]; then
+            echo "错误: 在临时钥匙串中未找到匹配的代码签名证书 '${APPLE_CODESIGN_IDENTITY}'" >&2
+            echo "${IDENTITIES}" >&2
+            exit 1
+          fi
+
+          {
+            echo "ORCA_MAC_SIGN_KEYCHAIN=${KEYCHAIN_PATH}"
+            echo "ORCA_MAC_CUSTOM_SIGN_IDENTITY=${CERT_SHA1}"
+            echo "ARBITER_EXPECTED_SIGN_AUTHORITY=${APPLE_CODESIGN_IDENTITY}"
+          } >> "${GITHUB_ENV}"
+          case "${APPLE_CODESIGN_IDENTITY}" in
+            "Developer ID "*|"Apple Development"*|"Apple Distribution"*|"Mac Developer"*)
+              {
+                echo "self_signed_cert=false"
+                echo "cert_sha1=${CERT_SHA1}"
+              } >> "${GITHUB_OUTPUT}"
+              ;;
+            *)
+              PUBLIC_CER_PATH="${RUNNER_TEMP}/arbiter-orca-codesign.cer"
+              security find-certificate -c "${APPLE_CODESIGN_IDENTITY}" -p "${KEYCHAIN_PATH}" > "${PUBLIC_CER_PATH}"
+              if [[ ! -s "${PUBLIC_CER_PATH}" ]]; then
+                echo "错误: 未能导出公钥证书 '${APPLE_CODESIGN_IDENTITY}'" >&2
+                exit 1
+              fi
+              if grep -q 'PRIVATE KEY' "${PUBLIC_CER_PATH}"; then
+                echo "错误: 导出的证书文件包含私钥内容，已中止" >&2
+                rm -f "${PUBLIC_CER_PATH}"
+                exit 1
+              fi
+              openssl x509 -in "${PUBLIC_CER_PATH}" -noout -subject -fingerprint -sha1
+              {
+                echo "ORCA_MAC_SIGN_TIMESTAMP=none"
+                echo "ARBITER_PUBLIC_CER_PATH=${PUBLIC_CER_PATH}"
+              } >> "${GITHUB_ENV}"
+              {
+                echo "self_signed_cert=true"
+                echo "cert_sha1=${CERT_SHA1}"
+              } >> "${GITHUB_OUTPUT}"
+              ;;
+          esac
+          echo "enabled=true" >> "${GITHUB_OUTPUT}"
       - name: 打包 Apple Silicon 预览版
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_LOCAL_BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+          MACOS_SIGNING_ENABLED: ${{ steps.macos_signing.outputs.enabled }}
         run: |
           set -euo pipefail
           pnpm exec electron-builder --config config/electron-builder.config.cjs --mac dmg zip --arm64 --config.mac.identity=- --publish never
+          if [[ "${MACOS_SIGNING_ENABLED}" == "true" ]]; then
+            APP_PATH="dist/mac-arm64/Orca.app"
+            codesign --verify --deep --strict "${APP_PATH}"
+            for bundle in \
+              "${APP_PATH}" \
+              "${APP_PATH}/Contents/Helpers/Orca Agents.app" \
+              "${APP_PATH}/Contents/Resources/Orca Computer Use.app" \
+              "${APP_PATH}/Contents/Resources/Orca Menu Bar.app"; do
+              DETAILS="$(codesign -dvv "${bundle}" 2>&1)"
+              if grep -q '^Signature=adhoc$' <<< "${DETAILS}"; then
+                echo "错误: ${bundle} 仍是 ad-hoc 签名" >&2
+                exit 1
+              fi
+              if ! grep -Fq "Authority=${ARBITER_EXPECTED_SIGN_AUTHORITY}" <<< "${DETAILS}"; then
+                echo "错误: ${bundle} 签名 Authority 不匹配预期 '${ARBITER_EXPECTED_SIGN_AUTHORITY}'" >&2
+                echo "${DETAILS}" >&2
+                exit 1
+              fi
+              REQ="$(codesign -d -r - "${bundle}" 2>&1)"
+              if ! grep -q 'certificate leaf' <<< "${REQ}" || grep -q 'cdhash' <<< "${REQ}"; then
+                echo "错误: ${bundle} Designated Requirement 未固定为 certificate leaf" >&2
+                echo "${REQ}" >&2
+                exit 1
+              fi
+            done
+          fi
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           cd dist
           zip_name="Orca-${ORCA_LOCAL_BUILD_VERSION}-arm64-mac.zip"
@@ -88,6 +214,10 @@ jobs:
           hdiutil verify orca-macos-arm64.dmg
           shasum -a 256 orca-macos-arm64.dmg > orca-macos-arm64.dmg.sha256
           shasum -a 256 "$zip_name" > "${zip_name}.sha256"
+          if [[ -n "${ARBITER_PUBLIC_CER_PATH:-}" && -s "${ARBITER_PUBLIC_CER_PATH}" ]]; then
+            cp "${ARBITER_PUBLIC_CER_PATH}" arbiter-orca-codesign.cer
+            shasum -a 256 arbiter-orca-codesign.cer > arbiter-orca-codesign.cer.sha256
+          fi
       - name: 上传安装包和校验文件
         uses: actions/upload-artifact@v7
         with:
@@ -99,9 +229,18 @@ jobs:
             dist/Orca-${{ needs.prepare.outputs.version }}-arm64-mac.zip.sha256
             dist/latest-mac.yml
             dist/*.blockmap
+            dist/arbiter-orca-codesign.cer*
           compression-level: 0
           if-no-files-found: error
           retention-days: 14
+      - name: 清理 macOS 代码签名钥匙串
+        if: always()
+        run: |
+          rm -f "${RUNNER_TEMP}/arbiter-signing.p12" "${RUNNER_TEMP}/arbiter-orca-codesign.cer"
+          KEYCHAIN_PATH="${ORCA_MAC_SIGN_KEYCHAIN:-${RUNNER_TEMP}/arbiter-signing.keychain-db}"
+          if [[ -f "${KEYCHAIN_PATH}" ]]; then
+            security delete-keychain "${KEYCHAIN_PATH}" || true
+          fi
 
   preview-windows:
     name: 构建 Windows (x64)
@@ -195,6 +334,7 @@ jobs:
       - name: 校验双平台产物完整性
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          MAC_SELF_SIGNED_CERT: ${{ needs.preview.outputs.mac_self_signed_cert }}
         run: |
           set -euo pipefail
           required_files=(
@@ -209,9 +349,19 @@ jobs:
             "latest.yml"
             "stable.yml"
           )
+          if [[ "${MAC_SELF_SIGNED_CERT}" == "true" ]]; then
+            required_files+=(
+              "arbiter-orca-codesign.cer"
+              "arbiter-orca-codesign.cer.sha256"
+            )
+          fi
           for f in "${required_files[@]}"; do
             test -s "release-assets/$f" || { echo "Missing required release asset: $f"; exit 1; }
           done
+          if [[ "${MAC_SELF_SIGNED_CERT}" == "true" ]] && grep -q 'PRIVATE KEY' release-assets/arbiter-orca-codesign.cer; then
+            echo "错误: release-assets/arbiter-orca-codesign.cer 包含私钥内容，已中止发布" >&2
+            exit 1
+          fi
       - name: 发布 GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -220,6 +370,8 @@ jobs:
           UPSTREAM_VERSION: ${{ needs.prepare.outputs.upstream_version }}
           UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream_sha }}
           PREV_UPSTREAM_VERSION: ${{ needs.prepare.outputs.prev_upstream_version }}
+          MAC_SELF_SIGNED_CERT: ${{ needs.preview.outputs.mac_self_signed_cert }}
+          MAC_SELF_SIGNED_SHA1: ${{ needs.preview.outputs.mac_self_signed_sha1 }}
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

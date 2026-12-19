@@ -140,7 +140,14 @@ export const arbiterWorkspaceClient: ArbiterWorkspaceApi = {
   importAggregateRoot: route('importAggregateRoot'),
   rescanSourceRepos: route('rescanSourceRepos'),
   syncWorktreeContainers: route('syncWorktreeContainers'),
-  updateProjectConfig: route('updateProjectConfig'),
+  async updateProjectConfig(params) {
+    const project = await route('updateProjectConfig')(params)
+    emitArbiterWorkspacesChanged({
+      executionHostId: params.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+      repoId: params.repoId
+    })
+    return project
+  },
   createVirtualWorkspace: route('createVirtualWorkspace'),
   previewBranchNames: route('previewBranchNames'),
   createPhysicalWorkspace: route('createPhysicalWorkspace'),

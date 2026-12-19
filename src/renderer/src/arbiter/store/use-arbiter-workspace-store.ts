@@ -3,7 +3,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ArbiterSnapshot } from '../../../../shared/arbiter/types'
+import type { ArbiterAggregateProject, ArbiterSnapshot } from '../../../../shared/arbiter/types'
 import { getVisibleSidebarHostIds } from '../../../../shared/sidebar-list/hosts/host-filtering'
 import {
   canonicalExecutionHostId,
@@ -67,6 +67,25 @@ export function useArbiterHostId(): ExecutionHostId {
 export function getArbiterSnapshot(executionHostId: ExecutionHostId): ArbiterSnapshot | null {
   const hostId = canonicalExecutionHostId(executionHostId)
   return hostId ? (stores.get(hostId)?.snapshot ?? null) : null
+}
+
+export function applyArbiterProjectSnapshot(
+  executionHostId: ExecutionHostId,
+  project: ArbiterAggregateProject
+): void {
+  const hostId = canonicalExecutionHostId(executionHostId)
+  if (!hostId) {
+    return
+  }
+  const store = stores.get(hostId)
+  if (!store?.snapshot) {
+    return
+  }
+  store.snapshot = {
+    ...store.snapshot,
+    projects: { ...store.snapshot.projects, [project.repoId]: project }
+  }
+  store.listeners.forEach((listener) => listener())
 }
 
 export async function isArbiterSidebarEnabledForHost(

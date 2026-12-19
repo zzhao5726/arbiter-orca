@@ -26,6 +26,7 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
+  initializeHomeWorkspace?: boolean
   onboardingAgentSurfaceLaunch?: 'interactive' | 'background'
   storageAuthority: AutomationStorageAuthority
   onPersistenceFailure?: (error: Error) => void

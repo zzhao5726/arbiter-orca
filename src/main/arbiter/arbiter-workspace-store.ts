@@ -28,7 +28,8 @@ const snapshotSchema = lazyZodSchema(() => {
         defaultBranch: z.string()
       })
     ),
-    lastScannedAt: z.number().optional()
+    lastScannedAt: z.number().optional(),
+    rootWorkspaceDismissed: z.boolean().optional()
   })
   const member = z.looseObject({
     isSpecHub: z.boolean(),
@@ -149,16 +150,4 @@ export async function loadArbiterStore(profileDirectory: string): Promise<void> 
 
 export function getArbiterStore(): ArbiterWorkspaceStore {
   return store
-}
-
-export function assertArbiterRename(
-  target: { id: string; hostId: string },
-  displayName?: string
-): void {
-  if (target.hostId !== 'local' || displayName === undefined || displayName === '默认') {
-    return
-  }
-  if (getArbiterStore().getSnapshot().workspaces[target.id]?.isDefault) {
-    throw new Error('默认虚拟空间不可重命名')
-  }
 }

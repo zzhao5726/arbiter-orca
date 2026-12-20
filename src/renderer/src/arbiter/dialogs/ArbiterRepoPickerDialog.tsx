@@ -205,7 +205,7 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
     }
   }
 
-  const title = worktree ? attach : t('arbiter.picker.new', 'New physical workspace')
+  const title = worktree ? attach : t('arbiter.picker.new', 'New task folder')
   const progress = busy
     ? t('arbiter.picker.checkout', 'Checking out…')
     : t('arbiter.picker.preview', 'Previewing…')
@@ -324,7 +324,7 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
             </div>
             {count > 0 && !containerName.trim() && (
               <p className="text-xs text-muted-foreground">
-                {t('arbiter.picker.enterName', 'Enter a container name to preview branches.')}
+                {t('arbiter.picker.enterName', 'Enter a task folder name to preview branches.')}
               </p>
             )}
             {current?.error && (
@@ -355,8 +355,8 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
               {worktree
                 ? attach
                 : count
-                  ? t('arbiter.picker.create', 'Create workspace')
-                  : t('arbiter.picker.createEmpty', 'Create empty container')}
+                  ? t('arbiter.picker.create', 'Create task folder')
+                  : t('arbiter.picker.createEmpty', 'Create empty task folder')}
             </Button>
           </DialogFooter>
         </form>

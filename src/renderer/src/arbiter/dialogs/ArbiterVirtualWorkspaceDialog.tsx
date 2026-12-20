@@ -91,11 +91,11 @@ export function ArbiterVirtualWorkspaceDialog({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t('arbiter.project.newVirtual', 'New virtual space')}</DialogTitle>
+          <DialogTitle>{t('arbiter.project.newVirtual', 'New session group')}</DialogTitle>
           <DialogDescription>
             {t(
               'arbiter.project.newVirtualHint',
-              'Create a virtual space under the aggregate root with its own terminals and agent sessions, without checking out subrepos.'
+              'Create a session group under the aggregate root with its own terminals and agent sessions, without checking out subrepos.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -144,7 +144,7 @@ export function ArbiterVirtualWorkspaceDialog({
             </div>
             <div className="space-y-1">
               <label htmlFor={inputId} className="block text-xs font-medium text-muted-foreground">
-                {t('arbiter.project.spaceName', 'Space name')}
+                {t('arbiter.project.spaceName', 'Group name')}
               </label>
               <Input
                 ref={nameInputRef}
@@ -152,7 +152,10 @@ export function ArbiterVirtualWorkspaceDialog({
                 variant="name"
                 className="h-9"
                 value={name}
-                placeholder={t('arbiter.project.spaceNamePlaceholder', 'Enter a space name')}
+                placeholder={t(
+                  'arbiter.project.spaceNamePlaceholder',
+                  'Enter a session group name'
+                )}
                 disabled={creating}
                 onChange={(event) => {
                   setName(event.target.value)

@@ -46,9 +46,7 @@ export async function removeFolderWorkspace(
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
-  if (args.worktreeId === getFolderWorkspaceRootId(repo)) {
-    throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
-  }
+  const isRootId = args.worktreeId === getFolderWorkspaceRootId(repo)
   const existingMeta =
     readWorktreeMetaForRepo(store, args.worktreeId, repo) ?? store.getWorktreeMeta(args.worktreeId)
   if (
@@ -61,16 +59,20 @@ export async function removeFolderWorkspace(
   if (removalHostId === LOCAL_EXECUTION_HOST_ID) {
     const worktreeId = args.worktreeId
     const workspace = await getLocalWorkspaceForRemoval(repo, worktreeId, existingMeta)
-    if (workspace?.isDefault) {
-      throw new Error('默认虚拟空间不可删除')
-    }
-    if (workspace?.kind === 'virtual') {
-      const sidecar = getArbiterStore()
+    const sidecar = getArbiterStore()
+    const isLegacyAggregateRoot =
+      isRootId && Boolean(sidecar.getSnapshot().projects[repoId]) && !existingMeta?.taskFolderRoot
+    if (workspace?.kind === 'virtual' || isLegacyAggregateRoot) {
       return withWorktreeMutex(removalHostId, repoId, () =>
         withWorktreeMutex(removalHostId, worktreeId, async () => {
-          const current = sidecar.getSnapshot().workspaces[worktreeId]
-          if (current?.repoId !== repoId || current.kind !== 'virtual' || current.isDefault) {
-            throw new Error('虚拟空间已变更，请刷新后重试')
+          const snap = sidecar.getSnapshot()
+          const current = snap.workspaces[worktreeId]
+          const valid = isRootId
+            ? Boolean(snap.projects[repoId]) &&
+              (!current || (current.repoId === repoId && current.kind === 'virtual'))
+            : current?.repoId === repoId && current.kind === 'virtual'
+          if (!valid) {
+            throw new Error('会话分组已变更，请刷新后重试')
           }
           await killAllProcessesForWorktree(worktreeId, {
             runtime,
@@ -87,12 +89,18 @@ export async function removeFolderWorkspace(
           )
           await sidecar.update((draft) => {
             delete draft.workspaces[worktreeId]
+            if (isRootId && draft.projects[repoId]) {
+              draft.projects[repoId].rootWorkspaceDismissed = true
+            }
           })
           notifyArbiterChange({ store, runtime }, repoId, worktreeId)
           return {}
         })
       )
     }
+  }
+  if (isRootId) {
+    throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({

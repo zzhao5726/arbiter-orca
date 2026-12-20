@@ -37,30 +37,28 @@ import {
   useArbiterProjectSnapshots
 } from '../store/use-arbiter-workspace-store'
 import {
+  ARBITER_COLLAPSED_PROJECTS_KEY,
+  ARBITER_EXPANDED_GROUPS_KEY,
+  arbiterGroupKey,
   buildArbiterWorkspaceReorderUpdates,
+  readStoredKeySet,
   sortArbiterSectionRows,
+  toggleStoredKey,
   visibleArbiterSectionRows,
   type ArbiterWorkspaceDragGroup
 } from './arbiter-workspace-drag'
 import { ArbiterAggregateProjectSection } from './ArbiterAggregateProjectSection'
 
-function toggleSetKey(
-  setter: React.Dispatch<React.SetStateAction<Set<string>>>,
-  key: string
-): void {
-  setter((previous) => {
-    const next = new Set(previous)
-    if (!next.delete(key)) {
-      next.add(key)
-    }
-    return next
-  })
-}
-
 export function ArbiterSidebarShell(): React.JSX.Element {
   const t = useTranslate()
-  const [collapsed, setCollapsed] = useState(() => new Set<string>())
-  const [collapsedPhysicalGroups, setCollapsedPhysicalGroups] = useState(() => new Set<string>())
+  const [collapsed, setCollapsed] = useState(() => readStoredKeySet(ARBITER_COLLAPSED_PROJECTS_KEY))
+  const [expandedGroups, setExpandedGroups] = useState(() =>
+    readStoredKeySet(ARBITER_EXPANDED_GROUPS_KEY)
+  )
+  const toggleGroup = (key: string, group: ArbiterWorkspaceDragGroup): void =>
+    setExpandedGroups(
+      toggleStoredKey(ARBITER_EXPANDED_GROUPS_KEY, expandedGroups, arbiterGroupKey(key, group))
+    )
   const [draggedKey, setDraggedKey] = useState<string | null>(null)
   const [dropIndicator, setDropIndicator] = useState<{
     key: string
@@ -126,19 +124,9 @@ export function ArbiterSidebarShell(): React.JSX.Element {
     const repoOf = createHostScopedRepoOf(repos, repoMap)
     const sections = projects.map((project) => ({ ...project, rows: new Array<WorktreeRow>() }))
     const byKey = new Map(sections.map((section) => [section.key, section]))
-    // 隐藏默认分支或休眠工作区时仍保留聚合项目的默认入口。
-    const visible = new Set(visibleWorktrees.map(getWorktreeHostIdentity))
-    const defaults = allWorktrees.filter(
-      (item) =>
-        item.isMainWorktree &&
-        snapshots.get(getWorktreeExecutionHostId(item, repoOf(item), defaultHostId))?.projects[
-          item.repoId
-        ] &&
-        !visible.has(getWorktreeHostIdentity(item))
-    )
     const scoped = scopeWorktreesForProjectWindow({
       scope,
-      allWorktrees: [...defaults, ...visibleWorktrees],
+      allWorktrees: visibleWorktrees,
       repoOf,
       defaultHostId,
       worktreeLineageById
@@ -167,7 +155,7 @@ export function ArbiterSidebarShell(): React.JSX.Element {
     }
     return {
       sections,
-      rows: visibleArbiterSectionRows(sections, snapshots, collapsed, collapsedPhysicalGroups)
+      rows: visibleArbiterSectionRows(sections, snapshots, collapsed, expandedGroups)
     }
   }, [
     repos,
@@ -176,11 +164,10 @@ export function ArbiterSidebarShell(): React.JSX.Element {
     projects,
     defaultHostId,
     visibleWorktrees,
-    allWorktrees,
     worktreeLineageById,
     snapshots,
     collapsed,
-    collapsedPhysicalGroups
+    expandedGroups
   ])
 
   const origin = useSidebarCycleOrigin()
@@ -335,7 +322,8 @@ export function ArbiterSidebarShell(): React.JSX.Element {
             repo={repo}
             rows={rows}
             collapsed={collapsed.has(key)}
-            physicalGroupCollapsed={collapsedPhysicalGroups.has(key)}
+            virtualGroupExpanded={expandedGroups.has(arbiterGroupKey(key, 'virtual'))}
+            physicalGroupExpanded={expandedGroups.has(arbiterGroupKey(key, 'physical'))}
             canReorder={canReorder}
             isDragging={draggedKey === key}
             dropPosition={dropIndicator?.key === key ? dropIndicator.position : null}
@@ -386,8 +374,11 @@ export function ArbiterSidebarShell(): React.JSX.Element {
             }}
             onDragEndWorkspace={clearWorkspaceDrag}
             onClearWorkspaceDropIndicator={clearWorkspaceDropIndicator}
-            onToggle={() => toggleSetKey(setCollapsed, key)}
-            onTogglePhysicalGroup={() => toggleSetKey(setCollapsedPhysicalGroups, key)}
+            onToggle={() =>
+              setCollapsed(toggleStoredKey(ARBITER_COLLAPSED_PROJECTS_KEY, collapsed, key))
+            }
+            onToggleVirtualGroup={() => toggleGroup(key, 'virtual')}
+            onTogglePhysicalGroup={() => toggleGroup(key, 'physical')}
             activeKey={activeKey}
             ambiguousIds={ambiguousIds}
             onSelect={selection.selectWorktree}

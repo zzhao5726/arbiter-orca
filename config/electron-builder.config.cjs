@@ -162,6 +162,9 @@ const isLinuxHourly = process.env.ORCA_LINUX_HOURLY === '1'
 const isLinuxAdhoc = process.env.ORCA_LINUX_ADHOC === '1'
 const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
+const customMacSignIdentity = process.env.ORCA_MAC_CUSTOM_SIGN_IDENTITY?.trim() || null
+const customMacSignKeychain = process.env.ORCA_MAC_SIGN_KEYCHAIN?.trim() || null
+const customMacSignTimestamp = process.env.ORCA_MAC_SIGN_TIMESTAMP?.trim() || null
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel || isLinuxDevChannel
@@ -964,7 +967,12 @@ module.exports = {
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
     ...(isMacRelease
       ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
-      : {}),
+      : customMacSignIdentity
+        ? {
+            sign: resolve(__dirname, './scripts/release/arbiter/sign-mac-custom.mjs'),
+            ...(customMacSignTimestamp ? { timestamp: customMacSignTimestamp } : {})
+          }
+        : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...orcadTemplateMacSignIgnore,
@@ -1218,17 +1226,21 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
+  const keychainFile = customMacSignKeychain ?? codeSigningInfo?.keychainFile ?? null
   const identity =
-    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY?.trim() ||
+    customMacSignIdentity ||
+    process.env.CSC_NAME?.trim() ||
+    findInstalledMacSigningIdentity(keychainFile) ||
     (isMacRelease ? null : '-')
   if (!identity) {
     throw new Error('Missing signing identity for Orca Computer Use helper app')
   }
   // Why: TCC grants attach to this nested app's code identity. Sign it before
   // the outer Orca.app is sealed so production builds preserve that identity.
-  execFileSync('codesign', codesignArgs(identity, helperAppPath), { stdio: 'inherit' })
+  execFileSync('codesign', codesignArgs(identity, helperAppPath, keychainFile), {
+    stdio: 'inherit'
+  })
   execFileSync('codesign', ['--verify', '--deep', '--strict', helperAppPath], {
     stdio: 'inherit'
   })
@@ -1279,17 +1291,24 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
     isMacRelease && process.env.CSC_LINK && packager?.codeSigningInfo?.value
       ? await packager.codeSigningInfo.value
       : null
+  const keychainFile = customMacSignKeychain ?? codeSigningInfo?.keychainFile ?? null
   const identity =
-    process.env.CSC_NAME ??
-    findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
+    customMacSignIdentity ||
+    process.env.CSC_NAME?.trim() ||
+    findInstalledMacSigningIdentity(keychainFile) ||
     (isMacRelease ? null : '-')
   if (!identity) {
     throw new Error(`Missing signing identity for ${helperName} helper`)
   }
   // Why: nested executables must be signed before the outer app bundle is sealed.
   const args = ['--force', '--sign', identity]
+  if (keychainFile) {
+    args.push('--keychain', keychainFile)
+  }
   if (isMacRelease) {
     args.push('--options', 'runtime', '--timestamp')
+  } else if (identity !== '-' && customMacSignTimestamp) {
+    args.push(`--timestamp=${customMacSignTimestamp}`)
   }
   if (entitlements) {
     args.push('--entitlements', entitlements)
@@ -1299,8 +1318,11 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   execFileSync('codesign', ['--verify', '--strict', helperPath], { stdio: 'inherit' })
 }
 
-function codesignArgs(identity, targetPath) {
+function codesignArgs(identity, targetPath, keychainFile = null) {
   const args = ['--force', '--deep', '--sign', identity]
+  if (keychainFile) {
+    args.push('--keychain', keychainFile)
+  }
   if (isMacRelease) {
     args.push(
       '--options',
@@ -1309,6 +1331,8 @@ function codesignArgs(identity, targetPath) {
       '--entitlements',
       resolve(__dirname, '../resources/build/entitlements.computer-use.mac.plist')
     )
+  } else if (identity !== '-' && customMacSignTimestamp) {
+    args.push(`--timestamp=${customMacSignTimestamp}`)
   }
   args.push(targetPath)
   return args

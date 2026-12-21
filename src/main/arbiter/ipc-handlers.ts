@@ -22,7 +22,8 @@ import {
   createPhysicalWorkspace,
   detachSubRepo,
   previewBranchNames,
-  removePhysicalContainer
+  removePhysicalContainer,
+  setPrimaryRepo
 } from './container-ops'
 import { validateContainerName } from './path-safety'
 import { scanSourceRepos } from './source-repo-scanner'
@@ -185,6 +186,7 @@ const handlers: Handlers = {
   previewBranchNames: inProject(previewBranchNames, true),
   createPhysicalWorkspace: inProject(createPhysicalWorkspace),
   attachSubRepos: inProject(attachSubRepos),
+  setPrimaryRepo: inProject(setPrimaryRepo),
   precheckDetachSubRepo: inProject(precheckDetachSubRepo, true),
   detachSubRepo: inProject(detachSubRepo),
   precheckRemoveContainer: inProject(precheckRemoveContainer, true),

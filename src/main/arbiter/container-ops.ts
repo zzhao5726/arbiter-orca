@@ -8,6 +8,7 @@ import type {
   TaskFolderMemberCheckout
 } from '../../shared/arbiter/types'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
+import { resolveEffectivePrimaryRepo } from '../../shared/arbiter/primary-repo'
 import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import { getProjectHostSetupWorktreeMeta } from '../../shared/project/host-setup/project-host-setup-lookup'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -72,38 +73,34 @@ async function mount(
     ext.changeId,
     ext.branchNaming
   )
-  await preflight(project, workspace, plans)
-  if (!creating && !plans.length) {
+  const planned = await preflight(project, workspace, plans)
+  const requestedPrimary = 'name' in params ? params.primaryRepo : undefined
+  if (
+    requestedPrimary &&
+    !planned.some(({ item }) => !item.isSpecHub && item.relPath === requestedPrimary)
+  ) {
+    throw new Error(`invalid_primary_repo: ${requestedPrimary}`)
+  }
+  if (!creating && !planned.length) {
     throw new Error('no_repos_selected')
   }
-  const prepared = await mapWithConcurrencyUntilFailure(plans, 8, prepareCheckout)
+  const prepared = await mapWithConcurrencyUntilFailure(planned, 8, prepareCheckout)
   const added: TaskFolderMemberCheckout[] = []
   let pendingDirectory: { dev: bigint; ino: bigint } | undefined
   const subRepoMeta = { ...ext.subRepoMeta }
-  const newDirectories = new Set<string>()
+  let createdRoot = false
   let saving = false
   try {
     if (creating) {
       await fs.mkdir(path.dirname(root), { recursive: true })
       await assertContainerAvailable(project, path.basename(root))
       await fs.mkdir(root)
-      newDirectories.add(root)
+      createdRoot = true
     }
-    for (const { source, branch, remote, baseOid, meta } of prepared) {
+    for (const { source, mountRelPath, branch, remote, baseOid, meta } of prepared) {
       const { absPath: sourcePath, relPath } = source
-      const checkoutPath = path.join(root, relPath)
+      const checkoutPath = path.join(root, mountRelPath)
       await assertContained(project.rootPath, root)
-      await assertContained(root, checkoutPath)
-      const first = await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
-      if (first) {
-        for (
-          let dir = path.dirname(checkoutPath);
-          dir !== path.dirname(first);
-          dir = path.dirname(dir)
-        ) {
-          newDirectories.add(dir)
-        }
-      }
       await assertContained(root, checkoutPath)
       const created = meta.branchOrigin === 'created'
       const args = created
@@ -129,7 +126,7 @@ async function mount(
         displayName: source.name,
         kind: 'git',
         sourcePath,
-        relativePath: relPath,
+        relativePath: mountRelPath,
         checkoutPath,
         branch,
         branchCreatedByOrca: created,
@@ -146,15 +143,27 @@ async function mount(
       })
     }
     saving = true
+    const nextMembers = [...members, ...added]
+    const primaryRepo = resolveEffectivePrimaryRepo(
+      nextMembers,
+      subRepoMeta,
+      creating ? requestedPrimary : ext.primaryRepo
+    )?.memberId
+    const nextExt: ArbiterWorkspaceExt = {
+      ...ext,
+      ...(creating ? { createdWithZeroRepos: !added.length } : {}),
+      subRepoMeta,
+      emptyCleanupState: 'active'
+    }
+    if (primaryRepo) {
+      nextExt.primaryRepo = primaryRepo
+    } else {
+      delete nextExt.primaryRepo
+    }
     const worktree = await persist(ctx, repo, {
       ...workspace,
-      members: [...members, ...added],
-      ext: {
-        ...ext,
-        ...(creating ? { createdWithZeroRepos: !added.length } : {}),
-        subRepoMeta,
-        emptyCleanupState: 'active'
-      }
+      members: nextMembers,
+      ext: nextExt
     })
     return { worktree, attachedPaths: added.map((m) => m.checkoutPath) }
   } catch (error) {
@@ -189,10 +198,10 @@ async function mount(
         failures.push(cause)
       }
     }
-    for (const dir of [...newDirectories].sort((a, b) => b.length - a.length)) {
+    if (createdRoot) {
       try {
-        await assertContained(project.rootPath, dir)
-        await fs.rmdir(dir)
+        await assertContained(project.rootPath, root)
+        await fs.rmdir(root)
       } catch (cause) {
         failures.push(cause)
       }
@@ -263,6 +272,26 @@ export async function attachSubRepos(
 ): Promise<ArbiterResults['attachSubRepos']> {
   const workspace = await physicalWorkspace(ctx, repo, project, params.worktreeId)
   return mount(ctx, repo, project, params, workspace)
+}
+
+export async function setPrimaryRepo(
+  ctx: ArbiterContext,
+  repo: Repo,
+  project: ArbiterAggregateProject,
+  params: ArbiterParams['setPrimaryRepo']
+): Promise<ArbiterResults['setPrimaryRepo']> {
+  const { ext, members } = await physicalWorkspace(ctx, repo, project, params.worktreeId)
+  const target = members.find(
+    (member) => member.memberId === params.memberId && !ext.subRepoMeta[member.memberId]?.isSpecHub
+  )
+  if (!target) {
+    throw new Error(`invalid_primary_repo: ${params.memberId}`)
+  }
+  const updated: ArbiterWorkspaceExt = { ...ext, primaryRepo: target.memberId }
+  await getArbiterStore().update((draft) => {
+    draft.workspaces[ext.worktreeId] = updated
+  })
+  return { workspace: updated }
 }
 
 export { previewBranchNames } from './checkout-plan'

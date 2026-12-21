@@ -86,7 +86,10 @@ export const ArbiterPreviewBranchNamesParams = lazyZodSchema(() =>
   creation.extend({ containerName: z.string().min(1) })
 )
 export const ArbiterCreatePhysicalWorkspaceParams = lazyZodSchema(() =>
-  creation.extend({ name: z.string().min(1) })
+  creation.extend({ name: z.string().min(1), primaryRepo: z.string().min(1).optional() })
+)
+export const ArbiterSetPrimaryRepoParams = lazyZodSchema(() =>
+  workspace.extend({ memberId: z.string().min(1) })
 )
 export const ArbiterAttachSubReposParams = lazyZodSchema(() => workspace.extend(selection.shape))
 export const ArbiterPrecheckDetachSubRepoParams = member
@@ -107,6 +110,7 @@ export const arbiterParamsSchemas = {
   previewBranchNames: ArbiterPreviewBranchNamesParams,
   createPhysicalWorkspace: ArbiterCreatePhysicalWorkspaceParams,
   attachSubRepos: ArbiterAttachSubReposParams,
+  setPrimaryRepo: ArbiterSetPrimaryRepoParams,
   precheckDetachSubRepo: ArbiterPrecheckDetachSubRepoParams,
   detachSubRepo: ArbiterDetachSubRepoParams,
   precheckRemoveContainer: ArbiterPrecheckRemoveContainerParams,

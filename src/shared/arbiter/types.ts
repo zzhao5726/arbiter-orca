@@ -71,6 +71,7 @@ export type ArbiterWorkspaceExt = {
   changeId?: string
   branchNaming?: WorkspaceBranchNamingOverride
   // memberId 与源仓 relPath 相同，独立于宿主上的 checkoutPath。
+  primaryRepo?: string
   subRepoMeta: Record<string, MountedSubRepoMeta>
 }
 

@@ -20,6 +20,7 @@ import {
   ArbiterPreviewBranchNamesParams,
   ArbiterRemovePhysicalContainerParams,
   ArbiterRescanSourceReposParams,
+  ArbiterSetPrimaryRepoParams,
   ArbiterSyncWorktreeContainersParams,
   ArbiterUpdateGlobalConfigParams,
   ArbiterUpdateProjectConfigParams
@@ -1490,6 +1491,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'arbiterWorkspaces.previewBranchNames': ArbiterPreviewBranchNamesParams,
   'arbiterWorkspaces.removePhysicalContainer': ArbiterRemovePhysicalContainerParams,
   'arbiterWorkspaces.rescanSourceRepos': ArbiterRescanSourceReposParams,
+  'arbiterWorkspaces.setPrimaryRepo': ArbiterSetPrimaryRepoParams,
   'arbiterWorkspaces.syncWorktreeContainers': ArbiterSyncWorktreeContainersParams,
   'arbiterWorkspaces.updateGlobalConfig': ArbiterUpdateGlobalConfigParams,
   'arbiterWorkspaces.updateProjectConfig': ArbiterUpdateProjectConfigParams,

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { resolveEffectivePrimaryRepo } from '../../shared/arbiter/primary-repo'
 import type {
   ArbiterAggregateProject,
   ArbiterWorkspaceExt,
@@ -209,6 +210,12 @@ export async function syncWorktreeContainers(
           isSpecHub: previous?.isSpecHub ?? isSpecHub
         })
       }
+      const nextSubRepoMeta = Object.fromEntries(subRepoMeta)
+      const primaryRepo = resolveEffectivePrimaryRepo(
+        members,
+        nextSubRepoMeta,
+        ext?.primaryRepo
+      )?.memberId
       const next: ArbiterWorkspaceExt = {
         ...ext,
         repoId: repo.id,
@@ -218,7 +225,12 @@ export async function syncWorktreeContainers(
         containerName: entry.name,
         executionHostId: 'local',
         emptyCleanupState: members.length ? 'active' : (ext?.emptyCleanupState ?? 'active'),
-        subRepoMeta: Object.fromEntries(subRepoMeta)
+        subRepoMeta: nextSubRepoMeta
+      }
+      if (primaryRepo) {
+        next.primaryRepo = primaryRepo
+      } else {
+        delete next.primaryRepo
       }
       if (
         !meta?.taskFolderId ||

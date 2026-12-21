@@ -15,6 +15,11 @@ import { firstWorkRenameDeps } from '../../../agent-hooks/first-work/first-work-
 import { createStructuredChatNamingHandler } from '../../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  buildArbiterWorkspaceInstructions,
+  resolveArbiterWorkspaceEnv
+} from '../../../arbiter/session-context'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
   isStructuredWorkerChat,
@@ -158,6 +163,20 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         () => context.requireStore(),
         botStructuredSessionWiring
       ),
+      resolveArbiterWorkspaceEnv: (record) =>
+        record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+          ? resolveArbiterWorkspaceEnv({
+              store: context.requireStore(),
+              worktreeId: physicalWorkspaceOf(record.location.workspaceId)
+            })
+          : {},
+      resolveOptionalSessionInstructions: (record) =>
+        record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
+          ? buildArbiterWorkspaceInstructions(
+              context.requireStore(),
+              physicalWorkspaceOf(record.location.workspaceId)
+            )
+          : null,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>

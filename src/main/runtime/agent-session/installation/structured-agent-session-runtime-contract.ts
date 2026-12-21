@@ -86,6 +86,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  /** Optional Arbiter workspace env vars re-applied after child sealing. */
+  resolveArbiterWorkspaceEnv?: (record: AgentSessionRecord) => Record<string, string>
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   /** See `StructuredAgentLaunchSources.resolveInstructions`. */
@@ -95,6 +97,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     linkedSkills: string | null,
     eachStart: boolean
   ) => Promise<string | null>
+  /** Optional workspace context appended without forcing non-supporting agents to fail launch. */
+  resolveOptionalSessionInstructions?: (record: AgentSessionRecord) => string | null
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */

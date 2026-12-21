@@ -122,8 +122,7 @@ export function resolveSelectedRepos(
   }
   if (selectHub && hub?.mode === 'branch_pr') {
     validateContainerName(hubName)
-    const key = hubName.toLowerCase()
-    if (selected.some((repo) => repo.relPath.split('/')[0].toLowerCase() === key)) {
+    if (selected.some((repo) => repo.relPath === hubName)) {
       throw new Error(`duplicate_checkout: ${hubName}`)
     }
     selected.push({

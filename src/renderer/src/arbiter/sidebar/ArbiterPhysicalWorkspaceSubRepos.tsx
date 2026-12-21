@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Minus, Plus } from 'lucide-react'
+import { ChevronDown, ChevronRight, Minus, Plus, Star } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { taskFolderReviewSession } from '@/components/right-sidebar/source-control/panel/task-folder-review-session'
@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { appStoreActions } from '@/store/actions'
+import { resolveEffectivePrimaryRepo } from '../../../../shared/arbiter/primary-repo'
 import type {
   ArbiterAggregateProject,
   ArbiterWorkspaceExt,
@@ -17,6 +18,7 @@ import type {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { ArbiterRepoPickerDialog } from '../dialogs/ArbiterRepoPickerDialog'
 import { openArbiterUnmountGuard } from '../dialogs/ArbiterUnmountGuardDialog'
+import { arbiterWorkspaceClient as client } from '../runtime/arbiter-workspace-client'
 
 type Props = {
   executionHostId: ExecutionHostId
@@ -35,12 +37,29 @@ export function ArbiterPhysicalWorkspaceSubRepos({
   const mountLabel = t('arbiter.project.mount', 'Mount subrepos')
   const [expanded, setExpanded] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [settingPrimary, setSettingPrimary] = useState<string | null>(null)
   const route = useTaskFolderSourceControlRoute({
     worktreeId: worktree.id,
     hostId: executionHostId
   })
   const members = worktree.taskFolderMembers ?? []
   const folderId = worktree.taskFolderId ?? worktree.taskFolderRoot
+  const effectivePrimaryId = resolveEffectivePrimaryRepo(
+    members,
+    workspace.subRepoMeta,
+    workspace.primaryRepo
+  )?.memberId
+
+  async function handleSetPrimary(memberId: string): Promise<void> {
+    setSettingPrimary(memberId)
+    try {
+      await client.setPrimaryRepo({ executionHostId, worktreeId: worktree.id, memberId })
+    } catch (error) {
+      toast.error(String(error))
+    } finally {
+      setSettingPrimary(null)
+    }
+  }
 
   function openMember(checkoutPath: string): void {
     if (!route || !folderId) {
@@ -95,6 +114,10 @@ export function ArbiterPhysicalWorkspaceSubRepos({
       {expanded &&
         members.map((member) => {
           const specHub = workspace.subRepoMeta[member.memberId]?.isSpecHub
+          const isPrimary = !specHub && member.memberId === effectivePrimaryId
+          const setPrimaryLabel = t('arbiter.project.setPrimaryRepo', 'Set {{repo}} as primary', {
+            repo: member.memberId
+          })
           const label = t('arbiter.project.unmount', 'Unmount {{repo}}', { repo: member.memberId })
           return (
             <div key={member.memberId} className="flex items-center pl-3">
@@ -114,7 +137,30 @@ export function ArbiterPhysicalWorkspaceSubRepos({
                     {t('arbiter.project.specHub', 'SpecHub')}
                   </span>
                 )}
+                {isPrimary && (
+                  <span className="shrink-0 text-muted-foreground">
+                    {t('arbiter.project.primaryRepo', 'Primary')}
+                  </span>
+                )}
               </Button>
+              {!specHub && !isPrimary && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-xs"
+                      variant="ghost-inset"
+                      disabled={settingPrimary !== null}
+                      aria-label={setPrimaryLabel}
+                      onClick={() => void handleSetPrimary(member.memberId)}
+                    >
+                      <Star />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {setPrimaryLabel}
+                  </TooltipContent>
+                </Tooltip>
+              )}
               {!specHub && (
                 <Tooltip>
                   <TooltipTrigger asChild>

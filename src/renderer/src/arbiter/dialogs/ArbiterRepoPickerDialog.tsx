@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Star } from 'lucide-react'
 import { toast } from 'sonner'
 import { DEFAULT_BRANCH_TEMPLATE } from '../../../../shared/arbiter/branch-template'
 import { filterAndSortRepos } from '../../../../shared/arbiter/domain-group'
@@ -66,6 +66,7 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<DiscoveredSourceRepo[]>([])
   const [selectedHub, setSelectedHub] = useState<string>()
+  const [primaryRepo, setPrimaryRepo] = useState<string | undefined>(undefined)
   const [branches, setBranches] = useState<Record<string, string>>({})
   const [bases, setBases] = useState<Record<string, string>>({})
   const [conflicts, setConflicts] = useState(new Map<string, string>())
@@ -121,6 +122,9 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
     setBranches(keepValid)
     setBases(keepValid)
     setConflicts(new Map([...conflicts].filter(([path]) => retained.has(path))))
+    if (primaryRepo && !retained.has(primaryRepo)) {
+      setPrimaryRepo(undefined)
+    }
     if (!includeSpecHub) {
       setSelectedHub(undefined)
     }
@@ -148,6 +152,11 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
     includeSpecHub,
     worktree ? ext?.branchNaming : creationBranchNaming
   )
+  const effectivePrimary = !worktree
+    ? primaryRepo && selected.some((repo) => repo.relPath === primaryRepo)
+      ? primaryRepo
+      : selected[0]?.relPath
+    : undefined
   const blocked = busy || (count ? current?.items.length !== count : !!worktree)
 
   useEffect(() => {
@@ -189,6 +198,7 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
           name: name.trim(),
           changeSlug,
           changeId,
+          ...(effectivePrimary ? { primaryRepo: effectivePrimary } : {}),
           ...(creationBranchNaming ? { branchNaming: creationBranchNaming } : {})
         })
         for (const warning of result.warnings ?? []) {
@@ -296,25 +306,47 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
                   <CollapsibleContent>
                     {repos.map((repo) => {
                       const { relPath, defaultBranch } = repo
+                      const isSelected = selectedRelPaths.includes(relPath)
+                      const isPrimary = relPath === effectivePrimary
                       return (
-                        <div key={relPath} className="rounded-md py-2 pr-2 pl-6 hover:bg-accent">
-                          <Label variant="dialog">
+                        <div
+                          key={relPath}
+                          className="flex items-center gap-1 rounded-md py-2 pr-2 pl-6 hover:bg-accent"
+                        >
+                          <Label variant="dialog" className="min-w-0 flex-1">
                             <Checkbox
-                              checked={mounted.has(relPath) || selectedRelPaths.includes(relPath)}
+                              checked={mounted.has(relPath) || isSelected}
                               disabled={mounted.has(relPath)}
-                              onCheckedChange={(value) =>
-                                setSelected(
-                                  value === true
-                                    ? [...selected, repo]
-                                    : selected.filter((item) => item.relPath !== relPath)
-                                )
-                              }
+                              onCheckedChange={(value) => {
+                                if (value === true) {
+                                  setSelected([...selected, repo])
+                                  return
+                                }
+                                setSelected(selected.filter((item) => item.relPath !== relPath))
+                                if (primaryRepo === relPath) {
+                                  setPrimaryRepo(undefined)
+                                }
+                              }}
                             />
                             <span className="font-mono text-xs break-all">{relPath}</span>
                             <span className="ml-auto truncate text-xs text-muted-foreground">
                               {mounted.has(relPath) ? attached : defaultBranch}
                             </span>
                           </Label>
+                          {!worktree && selected.length >= 2 && isSelected && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={isPrimary ? 'secondary' : 'ghost-inset'}
+                              className="shrink-0"
+                              onClick={() => setPrimaryRepo(relPath)}
+                            >
+                              <Star className={isPrimary ? 'fill-current' : undefined} />
+                              {isPrimary
+                                ? t('arbiter.picker.primary', 'Primary')
+                                : t('arbiter.picker.setPrimary', 'Set primary')}
+                            </Button>
+                          )}
                         </div>
                       )
                     })}

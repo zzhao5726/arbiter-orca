@@ -61,6 +61,7 @@ export function sealStructuredSessionChild(input: {
   spawnToken: string
   env: Record<string, string>
   inheritedEnvToDelete: readonly string[]
+  arbiterEnv?: Readonly<Record<string, string>> | null
   cliRuntimeCommand?: string
 }): SealedStructuredSessionChild {
   // Why: pair before naming the child so this app's CLI dir stays ahead of a runtime dir holding another `orca`.
@@ -68,11 +69,16 @@ export function sealStructuredSessionChild(input: {
     ? withCliRuntimeOnPath(input.cliRuntimeCommand, input.env, { platform: process.platform })
     : input.env
   const identity = childIdentity(input.sessionId, paired)
-  const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  const arbiterEnv = input.arbiterEnv ?? {}
+  const named = new Set([
+    ...Object.keys(identity.commandEnv),
+    ...Object.keys(arbiterEnv),
+    ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ])
   return {
-    env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
+    env: { ...identity.env, ...arbiterEnv, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
     envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
-    commandEnv: identity.commandEnv
+    commandEnv: { ...identity.commandEnv, ...arbiterEnv }
   }
 }
 
@@ -82,6 +88,7 @@ export async function sealStructuredSessionChildAsync(input: {
   spawnToken: string
   env: Record<string, string>
   inheritedEnvToDelete: readonly string[]
+  arbiterEnv?: Readonly<Record<string, string>> | null
   cliRuntimeCommand?: string
 }): Promise<SealedStructuredSessionChild> {
   const paired = input.cliRuntimeCommand
@@ -90,11 +97,16 @@ export async function sealStructuredSessionChildAsync(input: {
       })
     : input.env
   const identity = childIdentity(input.sessionId, paired)
-  const named = new Set([...Object.keys(identity.commandEnv), ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV])
+  const arbiterEnv = input.arbiterEnv ?? {}
+  const named = new Set([
+    ...Object.keys(identity.commandEnv),
+    ...Object.keys(arbiterEnv),
+    ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
+  ])
   return {
-    env: { ...identity.env, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
+    env: { ...identity.env, ...arbiterEnv, [ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV]: input.spawnToken },
     envToDelete: input.inheritedEnvToDelete.filter((key) => !named.has(key)),
-    commandEnv: identity.commandEnv
+    commandEnv: { ...identity.commandEnv, ...arbiterEnv }
   }
 }
 
@@ -224,6 +236,7 @@ export async function sealStructuredLaunchChildAsync(input: {
   inheritedEnvToDelete: readonly string[]
   explicitLaunchEnv: Readonly<Record<string, string>>
   sessionEnv: Readonly<Record<string, string>> | null
+  arbiterEnv?: Readonly<Record<string, string>> | null
   cliRuntimeCommand?: string
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
@@ -251,6 +264,7 @@ export async function sealStructuredLaunchChildAsync(input: {
     spawnToken: input.spawnToken,
     env: withCodexHome.env,
     inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
+    arbiterEnv: input.arbiterEnv,
     ...(input.cliRuntimeCommand ? { cliRuntimeCommand: input.cliRuntimeCommand } : {})
   })
 }

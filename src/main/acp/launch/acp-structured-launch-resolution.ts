@@ -214,7 +214,8 @@ export function acpStructuredLaunchPart(
         cwd,
         version: probedVersion
       },
-      visuals && !skillLoaded ? visuals : null
+      visuals && !skillLoaded ? visuals : null,
+      basis.optionalInstructions?.() ?? null
     )
     const instructions = delivered.launch
     const visualsLoaded =

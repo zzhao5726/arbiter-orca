@@ -35644,7 +35644,9 @@
       "cancel": "取消",
       "create": "创建任务目录",
       "createEmpty": "创建空任务目录",
-      "retry": "仓库选择已变化，请重新预览。"
+      "retry": "仓库选择已变化，请重新预览。",
+      "primary": "主仓",
+      "setPrimary": "设为主仓"
     },
     "project": {
       "newPhysical": "新建任务目录",
@@ -35668,7 +35670,9 @@
       "collapseWorkspace": "折叠 {{name}}",
       "mount": "挂载子仓",
       "unmount": "卸载 {{repo}}",
-      "specHub": "SpecHub"
+      "specHub": "SpecHub",
+      "primaryRepo": "主仓",
+      "setPrimaryRepo": "将 {{repo}} 设为主仓"
     },
     "sidebar": {
       "importRoot": "导入聚合根目录（多仓）",

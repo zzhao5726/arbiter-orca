@@ -53,6 +53,50 @@ export function planMembers(
 }
 
 type Plan = ReturnType<typeof planMembers>[number]
+type PlannedCheckout = Plan & { mountRelPath: string }
+
+function allocateMountRelPaths(
+  root: string,
+  members: Workspace['members'],
+  plans: Plan[]
+): PlannedCheckout[] {
+  const occupied = new Set<string>(['.git', manifestName.toLowerCase()])
+  const resolvedRoot = path.resolve(root)
+  for (const member of members) {
+    const first = path.relative(resolvedRoot, path.resolve(member.checkoutPath)).split(path.sep)[0]
+    if (first) {
+      occupied.add(first.toLowerCase())
+    }
+  }
+  const nameCounts = new Map<string, number>()
+  for (const plan of plans) {
+    const key = plan.source.name.toLowerCase()
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
+  }
+  const direct = new Map<Plan, string>()
+  for (const plan of plans) {
+    const key = plan.source.name.toLowerCase()
+    if (nameCounts.get(key) === 1 && !occupied.has(key)) {
+      direct.set(plan, plan.source.name)
+      occupied.add(key)
+    }
+  }
+  return plans.map((plan) => {
+    const existing = direct.get(plan)
+    if (existing) {
+      return { ...plan, mountRelPath: existing }
+    }
+    const base = plan.source.relPath.replaceAll('/', '-')
+    let candidate = base
+    let suffix = 2
+    while (occupied.has(candidate.toLowerCase())) {
+      candidate = `${base}-${suffix}`
+      suffix += 1
+    }
+    occupied.add(candidate.toLowerCase())
+    return { ...plan, mountRelPath: candidate }
+  })
+}
 
 export async function previewBranchNames(
   _ctx: ArbiterContext,
@@ -70,65 +114,65 @@ export async function preflight(
   project: ArbiterAggregateProject,
   workspace: Workspace,
   plans: Plan[]
-) {
+): Promise<PlannedCheckout[]> {
   const { root, members } = workspace
   if (members.length + plans.length > 200) {
     throw new Error('container_member_limit')
   }
-  const paths = members.map((m) => path.resolve(m.checkoutPath).toLowerCase())
-  for (const { item } of plans) {
-    const target = path.resolve(root, item.relPath).toLowerCase()
+  for (const { source, item } of plans) {
     if (
-      paths.some(
-        (p) => p === target || p.startsWith(target + path.sep) || target.startsWith(p + path.sep)
-      ) ||
       members.some((m) => m.memberId === item.relPath) ||
-      ['.git', manifestName].includes(item.relPath.split('/')[0].toLowerCase())
+      ['.git', manifestName.toLowerCase()].includes(source.name.toLowerCase())
     ) {
       throw new Error(`duplicate_checkout: ${item.relPath}`)
     }
-    paths.push(target)
   }
-  const checks = await mapWithConcurrencyUntilFailure(plans, 8, async ({ source, item }) => {
-    const { relPath, branch } = item
-    const checkout = path.resolve(root, relPath)
-    const relative = path.relative(root, checkout)
-    if (
-      !relative ||
-      relative.startsWith(`..${path.sep}`) ||
-      relative === '..' ||
-      path.isAbsolute(relative)
-    ) {
-      throw new Error(`path_not_contained: ${checkout}`)
+  const planned = allocateMountRelPaths(root, members, plans)
+  const checks = await mapWithConcurrencyUntilFailure(
+    planned,
+    8,
+    async ({ source, item, mountRelPath }) => {
+      const { relPath, branch } = item
+      const checkout = path.resolve(root, mountRelPath)
+      const relative = path.relative(root, checkout)
+      if (
+        !relative ||
+        relative.startsWith(`..${path.sep}`) ||
+        relative === '..' ||
+        path.isAbsolute(relative)
+      ) {
+        throw new Error(`path_not_contained: ${checkout}`)
+      }
+      await assertContained(project.rootPath, checkout)
+      if (
+        await fs.lstat(checkout).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') {
+            throw error
+          }
+        })
+      ) {
+        throw new Error(`checkout_exists: ${checkout}`)
+      }
+      const cwd = source.absPath
+      if (!source.isSpecHub) {
+        await assertContained(project.rootPath, cwd)
+      }
+      const marker = await fs.lstat(path.join(cwd, '.git'))
+      if (!marker.isDirectory() && !marker.isFile()) {
+        throw new Error(`unsafe_source: ${cwd}`)
+      }
+      const [, list] = await Promise.all([
+        git(cwd, ['check-ref-format', '--branch', branch]),
+        git(cwd, ['worktree', 'list', '--porcelain'])
+      ])
+      return branchInUse(list, branch) ? { relPath, branch } : null
     }
-    await assertContained(project.rootPath, checkout)
-    if (
-      await fs.lstat(checkout).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') {
-          throw error
-        }
-      })
-    ) {
-      throw new Error(`checkout_exists: ${checkout}`)
-    }
-    const cwd = source.absPath
-    if (!source.isSpecHub) {
-      await assertContained(project.rootPath, cwd)
-    }
-    const marker = await fs.lstat(path.join(cwd, '.git'))
-    if (!marker.isDirectory() && !marker.isFile()) {
-      throw new Error(`unsafe_source: ${cwd}`)
-    }
-    const [, list] = await Promise.all([
-      git(cwd, ['check-ref-format', '--branch', branch]),
-      git(cwd, ['worktree', 'list', '--porcelain'])
-    ])
-    return branchInUse(list, branch) ? { relPath, branch } : null
-  })
+  )
   const conflicts = checks.filter(Boolean)
   if (conflicts.length) {
     throw new Error(`branch_conflict: ${JSON.stringify(conflicts)}`)
   }
+  return planned
 }
 
 async function remoteBranch(cwd: string, branch: string): Promise<string | undefined> {
@@ -156,7 +200,7 @@ async function remoteBranch(cwd: string, branch: string): Promise<string | undef
   return undefined
 }
 
-export async function prepareCheckout({ source, item, baseOrigin }: Plan) {
+export async function prepareCheckout({ source, item, baseOrigin, mountRelPath }: PlannedCheckout) {
   const cwd = source.absPath
   const { branch, baseBranch, isSpecHub } = item
   const local = await commitOid(cwd, `refs/heads/${branch}`)
@@ -182,5 +226,5 @@ export async function prepareCheckout({ source, item, baseOrigin }: Plan) {
   }
   const expectedHead =
     local ?? (remote ? await git(cwd, ['rev-parse', '--verify', remote]) : baseOid)
-  return { source, branch, remote, baseOid, expectedHead, meta }
+  return { source, mountRelPath, branch, remote, baseOid, expectedHead, meta }
 }

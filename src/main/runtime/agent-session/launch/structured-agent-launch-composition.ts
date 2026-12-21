@@ -39,6 +39,7 @@ export type StructuredAgentLaunchSources = {
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveArbiterWorkspaceEnv?: (record: AgentSessionRecord) => Record<string, string>
   /** Selected managed Codex account home for non-Codex chat spawns; null leaves CODEX_HOME untouched. */
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
@@ -53,6 +54,8 @@ export type StructuredAgentLaunchSources = {
     /** See `StructuredAgentDefinition.instructionsEachStart`. */
     eachStart: boolean
   ) => Promise<string | null>
+  /** Optional workspace context appended without forcing non-supporting agents to fail launch. */
+  resolveOptionalInstructions?: (record: AgentSessionRecord) => string | null
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
@@ -91,6 +94,8 @@ export type StructuredAgentLaunchBasis = {
   visuals(): Promise<NativeChatVisualsLaunch | null>
   /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
   instructions(linkedSkills?: string | null): Promise<string | null>
+  /** Optional workspace context appended when supported by the agent; null when none. */
+  optionalInstructions?: () => string | null
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
    *  `relays`: the part starts this launch's agent under the terminal daemon; the first call decides. */
   toolServers(relays?: boolean): Promise<SessionMcpTools>
@@ -217,6 +222,7 @@ async function composedPart<L>(
               )
             : linkedSkills)())
     })(),
+    optionalInstructions: once(() => sources.resolveOptionalInstructions?.(record) ?? null),
     // A read-only session gets none: Look around keeps every tool off.
     toolServers: once(async (relays: boolean = false) => {
       const cwd = await launchDirectory()
@@ -275,6 +281,9 @@ export function composeStructuredLaunch<L>(
     const resolved = await composedPart(definition, sources, part, input)
     const record = admittedRecord(definition, sources.store, identity.sessionId)
     const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+    const arbiterEnv = sources.resolveArbiterWorkspaceEnv
+      ? sources.resolveArbiterWorkspaceEnv(record)
+      : null
     const child = await sealStructuredLaunchChildAsync({
       agent: definition.agent,
       sessionId: identity.sessionId,
@@ -283,6 +292,7 @@ export function composeStructuredLaunch<L>(
       inheritedEnvToDelete: resolved.inheritedEnvToDelete,
       explicitLaunchEnv: resolved.explicitLaunchEnv,
       sessionEnv,
+      arbiterEnv,
       cliRuntimeCommand: resolved.cliRuntimeCommand,
       prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
       logger: sources.logger
@@ -326,30 +336,20 @@ export function structuredAgentLaunchSources(
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,
-    ...(deps.resolveAgentLaunchEnv ? { resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv } : {}),
-    ...(deps.resolveSessionEnv ? { resolveSessionEnv: deps.resolveSessionEnv } : {}),
-    ...(deps.prepareSelectedCodexHomeForChat
-      ? { prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat }
-      : {}),
+    resolveAgentLaunchEnv: deps.resolveAgentLaunchEnv,
+    resolveSessionEnv: deps.resolveSessionEnv,
+    resolveArbiterWorkspaceEnv: deps.resolveArbiterWorkspaceEnv,
+    prepareSelectedCodexHomeForChat: deps.prepareSelectedCodexHomeForChat,
     logger: deps.logger,
-    ...(deps.resolveAgentCommandSettings
-      ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-      : {}),
-    ...(deps.resolveSessionInstructions
-      ? { resolveInstructions: deps.resolveSessionInstructions }
-      : {}),
-    ...(deps.readOnlySession ? { readOnlySession: deps.readOnlySession } : {}),
-    ...(deps.resolveSessionToolServers
-      ? { resolveToolServers: deps.resolveSessionToolServers }
-      : {}),
-    ...(deps.prepareSessionLaunch ? { prepareLaunch: deps.prepareSessionLaunch } : {}),
-    ...(deps.resolveSessionLinkedSkills
-      ? { resolveLinkedSkills: deps.resolveSessionLinkedSkills }
-      : {}),
-    ...(deps.resolveSessionOwnSkills ? { resolveOwnSkills: deps.resolveSessionOwnSkills } : {}),
-    ...(deps.reportSessionLinkedSkills
-      ? { reportLinkedSkills: deps.reportSessionLinkedSkills }
-      : {}),
+    resolveCommandSettings: deps.resolveAgentCommandSettings,
+    resolveInstructions: deps.resolveSessionInstructions,
+    resolveOptionalInstructions: deps.resolveOptionalSessionInstructions,
+    readOnlySession: deps.readOnlySession,
+    resolveToolServers: deps.resolveSessionToolServers,
+    prepareLaunch: deps.prepareSessionLaunch,
+    resolveLinkedSkills: deps.resolveSessionLinkedSkills,
+    resolveOwnSkills: deps.resolveSessionOwnSkills,
+    reportLinkedSkills: deps.reportSessionLinkedSkills,
     // Wired by the real hosts only, so a test runtime never loads the bundled skill.
     ...(deps.nativeChatVisuals
       ? {

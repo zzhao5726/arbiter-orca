@@ -56,6 +56,7 @@ const snapshotSchema = lazyZodSchema(() => {
         specHubTemplate: z.string().optional()
       })
       .optional(),
+    primaryRepo: id.optional(),
     subRepoMeta: z.record(id, member).default(() => ({}))
   })
   return z.looseObject({

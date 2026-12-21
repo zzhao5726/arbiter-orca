@@ -97,7 +97,9 @@
       "cancel": "Cancel",
       "create": "Create task folder",
       "createEmpty": "Create empty task folder",
-      "retry": "Repo selection changed. Preview again."
+      "retry": "Repo selection changed. Preview again.",
+      "primary": "Primary",
+      "setPrimary": "Set primary"
     },
     "project": {
       "newPhysical": "New task folder",
@@ -121,7 +123,9 @@
       "collapseWorkspace": "Collapse {{name}}",
       "mount": "Mount subrepos",
       "unmount": "Unmount {{repo}}",
-      "specHub": "SpecHub"
+      "specHub": "SpecHub",
+      "primaryRepo": "Primary",
+      "setPrimaryRepo": "Set {{repo}} as primary"
     },
     "sidebar": {
       "importRoot": "Import multi-repo root",

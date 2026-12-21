@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { ArbiterParams, ArbiterResults } from '../../shared/arbiter/ipc-contract'
-import type { ArbiterAggregateProject } from '../../shared/arbiter/types'
+import { resolveEffectivePrimaryRepo } from '../../shared/arbiter/primary-repo'
+import type { ArbiterAggregateProject, ArbiterWorkspaceExt } from '../../shared/arbiter/types'
 import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { Repo } from '../../shared/repository/repo-types'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
@@ -116,10 +117,21 @@ export async function detachSubRepo(
   const members = workspace.members.filter((m) => m.checkoutPath !== memberCheckoutPath)
   const subRepoMeta = { ...ext.subRepoMeta }
   delete subRepoMeta[member.memberId]
+  const primaryRepo = resolveEffectivePrimaryRepo(members, subRepoMeta, ext.primaryRepo)?.memberId
+  const nextExt: ArbiterWorkspaceExt = {
+    ...ext,
+    subRepoMeta,
+    emptyCleanupState: members.length ? 'active' : 'pending_cleanup'
+  }
+  if (primaryRepo) {
+    nextExt.primaryRepo = primaryRepo
+  } else {
+    delete nextExt.primaryRepo
+  }
   const worktree = await persist(ctx, repo, {
     ...workspace,
     members,
-    ext: { ...ext, subRepoMeta, emptyCleanupState: members.length ? 'active' : 'pending_cleanup' }
+    ext: nextExt
   })
   const containerCleaned = !members.length && (await cleanupPendingContainer(ctx, worktreeId))
   return {
@@ -189,7 +201,18 @@ export async function removePhysicalContainer(
           delete subRepoMeta[m.memberId]
         }
       }
-      await persist(ctx, repo, { ...workspace, members, ext: { ...ext, subRepoMeta } })
+      const primaryRepo = resolveEffectivePrimaryRepo(
+        members,
+        subRepoMeta,
+        ext.primaryRepo
+      )?.memberId
+      const nextExt: ArbiterWorkspaceExt = { ...ext, subRepoMeta }
+      if (primaryRepo) {
+        nextExt.primaryRepo = primaryRepo
+      } else {
+        delete nextExt.primaryRepo
+      }
+      await persist(ctx, repo, { ...workspace, members, ext: nextExt })
     }
     if (error instanceof Error && error.message === 'precheck_stale') {
       const fresh = await inspectUnmount(ctx, repo, project, worktreeId)

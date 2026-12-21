@@ -212,9 +212,11 @@ export function piRpcLaunchPart(
       ...(await basis.ownSkills()),
       ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
     ]
-    const instructions = await basis.instructions(
+    const baseInstructions = await basis.instructions(
       linkedSkillsSection(linked.projects, linkedRoot ? [] : linked.projects)
     )
+    const instructions =
+      [baseInstructions, basis.optionalInstructions?.()].filter(Boolean).join('\n\n') || null
     const instructionsFile = instructions
       ? await writeAcpInstructionsFile(deps.dataDirectory, identity.sessionId, instructions)
       : undefined

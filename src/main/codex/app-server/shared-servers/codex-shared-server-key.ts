@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
+import { ARBITER_WORKSPACE_TERMINAL_ENV_KEYS } from '../../../../shared/arbiter/env'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
@@ -23,6 +24,7 @@ const PER_CHAT_ENV_KEYS = [
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   'ORCA_TERMINAL_HANDLE',
+  ...ARBITER_WORKSPACE_TERMINAL_ENV_KEYS,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
 ] as const

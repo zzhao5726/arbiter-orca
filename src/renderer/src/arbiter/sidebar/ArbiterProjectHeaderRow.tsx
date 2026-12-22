@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { ChevronDown, ChevronRight, MoreHorizontal, RefreshCw, Trash2 } from 'lucide-react'
+import { ProjectHeaderActions } from '@/components/sidebar/worktree-list/rows/ProjectHeaderActions'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -41,7 +42,8 @@ type Props = {
   canReorder: boolean
   isDragging: boolean
   dropPosition: 'before' | 'after' | null
-  actions: readonly ArbiterProjectHeaderAction[]
+  inlineActions: readonly ArbiterProjectHeaderAction[]
+  menuActions: readonly ArbiterProjectHeaderAction[]
   onToggle: () => void
   onRemoveProject: () => void
   onDragStartProject: (key: string) => void
@@ -59,7 +61,8 @@ export function ArbiterProjectHeaderRow({
   canReorder,
   isDragging,
   dropPosition,
-  actions,
+  inlineActions,
+  menuActions,
   onToggle,
   onRemoveProject,
   onDragStartProject,
@@ -107,7 +110,10 @@ export function ArbiterProjectHeaderRow({
             onDropProject(sectionKey, dropPositionOf(event))
           }}
           onDragEnd={onDragEndProject}
-          className={cn('relative flex items-center gap-0.5', isDragging && 'opacity-50')}
+          className={cn(
+            'group relative flex h-7 items-center gap-0.5 rounded-md',
+            isDragging && 'opacity-50'
+          )}
         >
           {dropPosition && (
             <div
@@ -118,74 +124,91 @@ export function ArbiterProjectHeaderRow({
               )}
             />
           )}
-          <Button
-            variant="ghost-inset"
-            size="sm"
-            className="min-w-0 flex-1 justify-start"
+          <button
+            type="button"
+            className="flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left transition-colors hover:bg-worktree-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
             aria-expanded={!collapsed}
             onClick={onToggle}
           >
-            {collapsed ? <ChevronRight /> : <ChevronDown />}
-            <span className="truncate">{repo.displayName}</span>
+            {collapsed ? (
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/80" />
+            ) : (
+              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground/80" />
+            )}
+            <span className="truncate text-[13px] font-semibold leading-4 text-foreground">
+              {repo.displayName}
+            </span>
             {executionHostId !== 'local' && (
-              <span className="truncate text-xs text-muted-foreground">
+              <span className="truncate text-2xs font-normal text-muted-foreground">
                 {getExecutionHostLabel(executionHostId)}
               </span>
             )}
-          </Button>
-          {actions.map(({ label, open, icon: Icon, disabled }) => (
-            <Tooltip key={label}>
-              <TooltipTrigger asChild>
-                <Button
-                  size="icon-xs"
-                  variant="ghost-inset"
-                  aria-label={label}
-                  disabled={disabled}
-                  onClick={open}
-                >
-                  <Icon
-                    className={
-                      Icon === RefreshCw && refreshing ? 'motion-safe:animate-spin' : undefined
-                    }
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {label}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-          <DropdownMenu modal={false}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button size="icon-xs" variant="ghost-inset" aria-label={moreLabel}>
-                    <MoreHorizontal />
+          </button>
+          <ProjectHeaderActions
+            className={
+              refreshing ? 'can-hover:pointer-events-auto can-hover:opacity-100' : undefined
+            }
+          >
+            {inlineActions.map(({ label, open, icon: Icon, disabled }) => (
+              <Tooltip key={label}>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost-inset"
+                    aria-label={label}
+                    disabled={disabled}
+                    onClick={open}
+                  >
+                    <Icon
+                      className={
+                        Icon === RefreshCw && refreshing ? 'motion-safe:animate-spin' : undefined
+                      }
+                    />
                   </Button>
-                </DropdownMenuTrigger>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {moreLabel}
-              </TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align="end">
-              {actions.map(({ label, open, icon: Icon, disabled }) => (
-                <DropdownMenuItem key={label} disabled={disabled} onSelect={open}>
-                  <Icon />
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
                   {label}
+                </TooltipContent>
+              </Tooltip>
+            ))}
+            <DropdownMenu modal={false}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost-inset"
+                      aria-label={moreLabel}
+                    >
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {moreLabel}
+                </TooltipContent>
+              </Tooltip>
+              <DropdownMenuContent align="end">
+                {menuActions.map(({ label, open, icon: Icon, disabled }) => (
+                  <DropdownMenuItem key={label} disabled={disabled} onSelect={open}>
+                    <Icon />
+                    {label}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={onRemoveProject}>
+                  <Trash2 />
+                  {removeLabel}
                 </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onRemoveProject}>
-                <Trash2 />
-                {removeLabel}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </ProjectHeaderActions>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        {actions.map(({ label, open, icon: Icon, disabled }) => (
+        {menuActions.map(({ label, open, icon: Icon, disabled }) => (
           <ContextMenuItem key={label} disabled={disabled} onSelect={open}>
             <Icon />
             {label}

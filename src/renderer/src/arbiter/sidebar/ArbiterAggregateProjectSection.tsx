@@ -11,6 +11,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { openHeaderCreateComposer } from '@/components/sidebar/worktree-list/rows/header-create-workspace-target'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { ArbiterAggregateProject, ExecutionHostId } from '../../../../shared/arbiter/types'
@@ -116,16 +117,6 @@ export function ArbiterAggregateProjectSection({
   } | null>(null)
   const project = scan && scan.previous === storedProject ? scan.current : storedProject
   const [refreshing, setRefreshing] = useState(false)
-  const [collapsedRows, setCollapsedRows] = useState(() => new Set<string>())
-  const toggleRowCollapse = (rowKey: string): void => {
-    setCollapsedRows((previous) => {
-      const next = new Set(previous)
-      if (!next.delete(rowKey)) {
-        next.add(rowKey)
-      }
-      return next
-    })
-  }
 
   function refreshProject(): Promise<void> {
     const target = { executionHostId, repoId: repo.id }
@@ -155,41 +146,42 @@ export function ArbiterAggregateProjectSection({
       hostId: executionHostId
     })
   }
-  const actions: ArbiterProjectHeaderAction[] = project
-    ? [
-        {
-          label: t('arbiter.project.newVirtual', 'New session group'),
-          icon: Layers,
-          open: () => setDialog('virtual'),
-          disabled: refreshing
-        },
-        {
-          label: t('arbiter.project.newPhysical', 'New task folder'),
-          icon: FolderPlus,
-          open: () => setDialog('physical'),
-          disabled: refreshing
-        },
-        {
-          label: t('arbiter.project.refresh', 'Refresh source repos and task folders'),
-          icon: RefreshCw,
-          open: () => void refreshProject(),
-          disabled: refreshing
-        },
-        {
-          label: t('arbiter.project.settings', 'Aggregate project settings'),
-          icon: Settings,
-          open: () => setDialog('settings'),
-          disabled: false
-        }
-      ]
-    : [
-        {
-          label: t('arbiter.project.newWorkspace', 'New workspace'),
-          icon: Plus,
-          disabled: false,
-          open: () => openHeaderCreateComposer(repo, { pinHost: true, hostLocalized: true })
-        }
-      ]
+  const newVirtualAction: ArbiterProjectHeaderAction = {
+    label: t('arbiter.project.newVirtual', 'New session group'),
+    icon: Layers,
+    open: () => setDialog('virtual'),
+    disabled: refreshing
+  }
+  const newPhysicalAction: ArbiterProjectHeaderAction = {
+    label: t('arbiter.project.newPhysical', 'New task folder'),
+    icon: FolderPlus,
+    open: () => setDialog('physical'),
+    disabled: refreshing
+  }
+  const refreshAction: ArbiterProjectHeaderAction = {
+    label: t('arbiter.project.refresh', 'Refresh source repos and task folders'),
+    icon: RefreshCw,
+    open: () => void refreshProject(),
+    disabled: refreshing
+  }
+  const settingsAction: ArbiterProjectHeaderAction = {
+    label: t('arbiter.project.settings', 'Aggregate project settings'),
+    icon: Settings,
+    open: () => setDialog('settings'),
+    disabled: false
+  }
+  const newWorkspaceAction: ArbiterProjectHeaderAction = {
+    label: t('arbiter.project.newWorkspace', 'New workspace'),
+    icon: Plus,
+    disabled: false,
+    open: () => openHeaderCreateComposer(repo, { pinHost: true, hostLocalized: true })
+  }
+  const inlineActions: ArbiterProjectHeaderAction[] = project
+    ? [refreshAction]
+    : [newWorkspaceAction]
+  const menuActions: ArbiterProjectHeaderAction[] = project
+    ? [newVirtualAction, newPhysicalAction, refreshAction, settingsAction]
+    : [newWorkspaceAction]
 
   const physicalRows: WorktreeRow[] = []
   const virtualRows: WorktreeRow[] = []
@@ -206,8 +198,7 @@ export function ArbiterAggregateProjectSection({
   const renderRow = (
     row: WorktreeRow,
     dragGroup: ArbiterWorkspaceDragGroup | null,
-    canDragRow: boolean,
-    indented: boolean
+    canDragRow: boolean
   ): React.JSX.Element => (
     <ArbiterWorkspaceRowItem
       key={row.rowKey}
@@ -224,11 +215,8 @@ export function ArbiterAggregateProjectSection({
       dropPosition={
         workspaceDropIndicator?.rowKey === row.rowKey ? workspaceDropIndicator.position : null
       }
-      rowCollapsed={collapsedRows.has(row.rowKey)}
-      indented={indented}
       ambiguousIds={ambiguousIds}
       onSelect={onSelect}
-      onToggleRowCollapse={() => toggleRowCollapse(row.rowKey)}
       onDragStartWorkspace={onDragStartWorkspace}
       onDragOverWorkspace={onDragOverWorkspace}
       onDropWorkspace={onDropWorkspace}
@@ -240,6 +228,7 @@ export function ArbiterAggregateProjectSection({
     <div
       role="group"
       aria-label={repo.displayName}
+      className="not-first:mt-3"
       onDragLeave={(event) => {
         if (
           draggedWorkspaceGroup !== null &&
@@ -260,7 +249,8 @@ export function ArbiterAggregateProjectSection({
         canReorder={canReorder}
         isDragging={isDragging}
         dropPosition={dropPosition}
-        actions={actions}
+        inlineActions={inlineActions}
+        menuActions={menuActions}
         onToggle={onToggle}
         onRemoveProject={openRemoveProject}
         onDragStartProject={onDragStartProject}
@@ -270,74 +260,45 @@ export function ArbiterAggregateProjectSection({
       />
       {!collapsed &&
         (project ? (
-          <>
+          <div className="mt-0.5 space-y-1">
             {virtualRows.length > 0 && (
-              <div className="mb-1 ml-2">
-                <div className="flex items-center text-muted-foreground">
-                  <Button
-                    type="button"
-                    variant="ghost-inset"
-                    size="xs"
-                    className="min-w-0 flex-1 justify-start"
-                    aria-expanded={virtualGroupExpanded}
-                    onClick={onToggleVirtualGroup}
-                  >
-                    {virtualGroupExpanded ? <ChevronDown /> : <ChevronRight />}
-                    <span className="truncate">
-                      {t('arbiter.project.sessionGroups', 'Session groups ({{count}})', {
-                        count: virtualRows.length
-                      })}
-                    </span>
-                  </Button>
-                </div>
-                {virtualGroupExpanded && (
-                  <div className="mt-0.5 ml-2.5 border-l border-sidebar-border pl-1">
-                    {virtualRows.map((row) =>
-                      renderRow(row, 'virtual', virtualRows.length > 1, true)
-                    )}
-                  </div>
-                )}
-              </div>
+              <ArbiterDirectoryGroup
+                label={t('arbiter.project.sessionGroups', 'Session groups')}
+                count={virtualRows.length}
+                expanded={virtualGroupExpanded}
+                addLabel={newVirtualAction.label}
+                disabled={refreshing}
+                onToggle={onToggleVirtualGroup}
+                onAdd={newVirtualAction.open}
+              >
+                {virtualRows.map((row) => renderRow(row, 'virtual', virtualRows.length > 1))}
+              </ArbiterDirectoryGroup>
             )}
             {physicalRows.length > 0 && (
-              <div className="mb-1 ml-2">
-                <div className="flex items-center text-muted-foreground">
-                  <Button
-                    type="button"
-                    variant="ghost-inset"
-                    size="xs"
-                    className="min-w-0 flex-1 justify-start"
-                    aria-expanded={physicalGroupExpanded}
-                    onClick={onTogglePhysicalGroup}
-                  >
-                    {physicalGroupExpanded ? <ChevronDown /> : <ChevronRight />}
-                    <span className="truncate">
-                      {t('arbiter.project.workspacesGroup', 'Task folders ({{count}})', {
-                        count: physicalRows.length
-                      })}
-                    </span>
-                  </Button>
-                </div>
-                {physicalGroupExpanded && (
-                  <div className="mt-0.5 ml-2.5 border-l border-sidebar-border pl-1">
-                    {physicalRows.map((row) =>
-                      renderRow(row, 'physical', physicalRows.length > 1, true)
-                    )}
-                  </div>
-                )}
-              </div>
+              <ArbiterDirectoryGroup
+                label={t('arbiter.project.workspacesGroup', 'Task folders')}
+                count={physicalRows.length}
+                expanded={physicalGroupExpanded}
+                addLabel={newPhysicalAction.label}
+                disabled={refreshing}
+                onToggle={onTogglePhysicalGroup}
+                onAdd={newPhysicalAction.open}
+              >
+                {physicalRows.map((row) => renderRow(row, 'physical', physicalRows.length > 1))}
+              </ArbiterDirectoryGroup>
             )}
-          </>
+          </div>
         ) : (
-          rows.map((row) => {
-            const protectedMain = row.worktree.isMainWorktree
-            return renderRow(
-              row,
-              protectedMain ? null : 'virtual',
-              !protectedMain && reorderableCount > 1,
-              false
-            )
-          })
+          <div className="mt-0.5 space-y-0.5 pl-1">
+            {rows.map((row) => {
+              const protectedMain = row.worktree.isMainWorktree
+              return renderRow(
+                row,
+                protectedMain ? null : 'virtual',
+                !protectedMain && reorderableCount > 1
+              )
+            })}
+          </div>
         ))}
       {project && dialog === 'virtual' && (
         <ArbiterVirtualWorkspaceDialog
@@ -361,6 +322,71 @@ export function ArbiterAggregateProjectSection({
           executionHostId={executionHostId}
           onClose={close}
         />
+      )}
+    </div>
+  )
+}
+
+function ArbiterDirectoryGroup({
+  label,
+  count,
+  expanded,
+  addLabel,
+  disabled,
+  onToggle,
+  onAdd,
+  children
+}: {
+  label: string
+  count: number
+  expanded: boolean
+  addLabel: string
+  disabled: boolean
+  onToggle: () => void
+  onAdd: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div>
+      <div className="group/dir-header flex h-6 items-center gap-0.5 pr-0.5 pl-1.5">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={onToggle}
+          className="flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-md px-1 text-left text-muted-foreground transition-colors hover:bg-worktree-sidebar-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+        >
+          {expanded ? (
+            <ChevronDown className="size-3 shrink-0 opacity-75" />
+          ) : (
+            <ChevronRight className="size-3 shrink-0 opacity-75" />
+          )}
+          <span className="truncate text-2xs font-medium">{label}</span>
+          <span className="shrink-0 text-2xs text-muted-foreground/60 tabular-nums">{count}</span>
+        </button>
+        <div className="flex shrink-0 items-center can-hover:pointer-events-none can-hover:opacity-0 can-hover:transition-opacity group-hover/dir-header:pointer-events-auto group-hover/dir-header:opacity-100 group-focus-within/dir-header:pointer-events-auto group-focus-within/dir-header:opacity-100">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost-muted-inset"
+                size="icon-xs"
+                disabled={disabled}
+                aria-label={addLabel}
+                onClick={onAdd}
+              >
+                <Plus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {addLabel}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
+      {expanded && (
+        <div className="mt-0.5 ml-3 space-y-0.5 border-l border-worktree-sidebar-border/60 pl-1.5">
+          {children}
+        </div>
       )}
     </div>
   )

@@ -312,7 +312,7 @@ export function ArbiterSidebarShell(): React.JSX.Element {
           }
         }}
         {...containerProps}
-        className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto pl-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
+        className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1.5 py-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sidebar-ring"
       >
         {sections.map(({ key, host, repo, rows }) => (
           <ArbiterAggregateProjectSection

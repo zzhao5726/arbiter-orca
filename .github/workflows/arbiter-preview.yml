@@ -45,9 +45,22 @@ jobs:
           set -euo pipefail
           node config/scripts/release/arbiter/resolve-arbiter-release.mjs prepare
 
+  orcad-template:
+    name: 构建远程服务端模板 (orcad-template)
+    needs: prepare
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/qualified-orcad-template.yml
+    with:
+      ref: ${{ github.sha }}
+      reuse_windows_prebuild_cache: true
+      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
+
   preview:
     name: 构建 macOS (Apple Silicon)
-    needs: prepare
+    needs: [prepare, orcad-template]
     if: github.repository == 'zzhao5726/arbiter-orca'
     runs-on: macos-latest
     timeout-minutes: 90
@@ -73,6 +86,11 @@ jobs:
         run: |
           node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs darwin-arm64
           pnpm run ensure:electron-runtime
+      - name: 下载远程服务端模板 (orcad-template)
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
       - name: 配置 macOS 代码签名钥匙串
         id: macos_signing
         env:
@@ -147,6 +165,7 @@ jobs:
       - name: 打包 Apple Silicon 预览版
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
           ORCA_LOCAL_BUILD_VERSION: ${{ needs.prepare.outputs.version }}
           MACOS_SIGNING_ENABLED: ${{ steps.macos_signing.outputs.enabled }}
         run: |
@@ -211,7 +230,7 @@ jobs:
 
   preview-windows:
     name: 构建 Windows (x64)
-    needs: prepare
+    needs: [prepare, orcad-template]
     if: github.repository == 'zzhao5726/arbiter-orca'
     runs-on: windows-2022
     timeout-minutes: 90
@@ -244,10 +263,16 @@ jobs:
       - name: 准备运行时
         shell: bash
         run: pnpm run ensure:electron-runtime
+      - name: 下载远程服务端模板 (orcad-template)
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-template
+          path: out/orcad-template
       - name: 打包 Windows x64 预览版
         shell: bash
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
           ORCA_WIN_ADHOC: '1'
           ORCA_ADHOC_BUILD_VERSION: ${{ needs.prepare.outputs.version }}
         run: |

@@ -164,7 +164,6 @@ const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
 const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
 const customMacSignIdentity = process.env.ORCA_MAC_CUSTOM_SIGN_IDENTITY?.trim() || null
 const customMacSignKeychain = process.env.ORCA_MAC_SIGN_KEYCHAIN?.trim() || null
-const customMacSignTimestamp = process.env.ORCA_MAC_SIGN_TIMESTAMP?.trim() || null
 const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel || isLinuxDevChannel
@@ -968,10 +967,7 @@ module.exports = {
     ...(isMacRelease
       ? { sign: resolve(__dirname, './scripts/desktop-distribution/macos/sign-mac-app.mjs') }
       : customMacSignIdentity
-        ? {
-            sign: resolve(__dirname, './scripts/release/arbiter/sign-mac-custom.mjs'),
-            ...(customMacSignTimestamp ? { timestamp: customMacSignTimestamp } : {})
-          }
+        ? { sign: resolve(__dirname, './scripts/release/arbiter/sign-mac-custom.mjs') }
         : {}),
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
@@ -1307,8 +1303,6 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   }
   if (isMacRelease) {
     args.push('--options', 'runtime', '--timestamp')
-  } else if (identity !== '-' && customMacSignTimestamp) {
-    args.push(`--timestamp=${customMacSignTimestamp}`)
   }
   if (entitlements) {
     args.push('--entitlements', entitlements)
@@ -1331,8 +1325,6 @@ function codesignArgs(identity, targetPath, keychainFile = null) {
       '--entitlements',
       resolve(__dirname, '../resources/build/entitlements.computer-use.mac.plist')
     )
-  } else if (identity !== '-' && customMacSignTimestamp) {
-    args.push(`--timestamp=${customMacSignTimestamp}`)
   }
   args.push(targetPath)
   return args

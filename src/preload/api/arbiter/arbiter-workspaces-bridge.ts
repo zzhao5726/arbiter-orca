@@ -23,6 +23,7 @@ export const arbiterWorkspacesApi: ArbiterWorkspaceApi = {
   createPhysicalWorkspace: (params) =>
     ipcRenderer.invoke('arbiterWorkspaces:createPhysicalWorkspace', params),
   attachSubRepos: (params) => ipcRenderer.invoke('arbiterWorkspaces:attachSubRepos', params),
+  setPrimaryRepo: (params) => ipcRenderer.invoke('arbiterWorkspaces:setPrimaryRepo', params),
   precheckDetachSubRepo: (params) =>
     ipcRenderer.invoke('arbiterWorkspaces:precheckDetachSubRepo', params),
   detachSubRepo: (params) => ipcRenderer.invoke('arbiterWorkspaces:detachSubRepo', params),

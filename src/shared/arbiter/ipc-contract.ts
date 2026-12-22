@@ -5,6 +5,7 @@ import type {
   ArbiterAggregateProject,
   ArbiterGlobalConfig,
   ArbiterSnapshot,
+  ArbiterWorkspaceExt,
   ArbiterWorkspacesChanged,
   BranchPreviewItem,
   ContainerRemovePrecheckResult,
@@ -44,6 +45,7 @@ export type ArbiterResults = {
   previewBranchNames: { items: BranchPreviewItem[] }
   createPhysicalWorkspace: { worktree: Worktree; warnings?: string[] }
   attachSubRepos: { worktree: Worktree; attachedPaths: string[] }
+  setPrimaryRepo: { workspace: ArbiterWorkspaceExt }
   precheckDetachSubRepo: UnmountPrecheckResult
   detachSubRepo:
     | {

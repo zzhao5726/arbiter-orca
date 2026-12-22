@@ -26,6 +26,7 @@ export const ARBITER_WORKSPACE_METHODS = [
   arbiterMethod('previewBranchNames'),
   arbiterMethod('createPhysicalWorkspace'),
   arbiterMethod('attachSubRepos'),
+  arbiterMethod('setPrimaryRepo'),
   arbiterMethod('precheckDetachSubRepo'),
   arbiterMethod('detachSubRepo'),
   arbiterMethod('precheckRemoveContainer'),

@@ -131,25 +131,30 @@ export function acpInstructionsLaunchFields(
   }
 }
 
-/** Adds the visuals section for an unloaded skill; visuals never stop a chat that would start without them. */
+/** Adds optional context and visuals section for an unloaded skill; neither stops a chat that would start without them. */
 export async function acpInstructionsWithVisuals(
   spec: AcpLaunchSpec,
   deps: { dataDirectory: string; logger?: StructuredAgentSessionLogger },
   input: Parameters<typeof acpLaunchInstructions>[2],
-  unloadedVisuals: NativeChatVisualsLaunch | null
+  unloadedVisuals: NativeChatVisualsLaunch | null,
+  optionalText: string | null = null
 ): Promise<{ launch: AcpInstructionsLaunch | null; visuals: boolean }> {
-  if (unloadedVisuals && visualsByInstructions(spec)) {
-    const section = nativeChatVisualsSection(
-      unloadedVisuals.skill,
-      spec.sharedServer ? unloadedVisuals.folder : undefined
-    )
-    const resumeSessionMeta = spec.sharedServer
-      ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
-      : undefined
+  if ((unloadedVisuals || optionalText) && visualsByInstructions(spec)) {
+    const section = unloadedVisuals
+      ? nativeChatVisualsSection(
+          unloadedVisuals.skill,
+          spec.sharedServer ? unloadedVisuals.folder : undefined
+        )
+      : null
+    const resumeSessionMeta =
+      unloadedVisuals && spec.sharedServer
+        ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)
+        : undefined
+    const text = [input.text, optionalText, section].filter(Boolean).join('\n\n')
     try {
       const launch = await acpLaunchInstructions(spec, deps.dataDirectory, {
         ...input,
-        text: input.text ? `${input.text}\n\n${section}` : section
+        text
       })
       const aroundSessionOpen =
         !input.text && launch?.aroundSessionOpen
@@ -168,10 +173,10 @@ export async function acpInstructionsWithVisuals(
             ...(resumeSessionMeta ? { resumeSessionMeta } : {})
           }
         : null
-      return { launch: withMeta, visuals: true }
+      return { launch: withMeta, visuals: Boolean(unloadedVisuals) }
     } catch (error) {
       deps.logger?.warn(
-        `${spec.agent} cannot take the visuals instructions; the chat has no visuals`,
+        `${spec.agent} cannot take the optional instructions; starting without them`,
         {
           scope: 'nativeChatVisuals.acp',
           sessionId: input.sessionId,

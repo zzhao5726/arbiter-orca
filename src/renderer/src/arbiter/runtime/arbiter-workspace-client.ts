@@ -82,6 +82,9 @@ function qualifyRuntimeResult(
   if ('branchNaming' in result) {
     result.executionHostId = host.id
   }
+  if ('workspace' in result && result.workspace) {
+    result.workspace.executionHostId = host.id
+  }
   if ('workspaces' in result) {
     for (const project of Object.values(result.projects)) {
       project.executionHostId = host.id
@@ -152,6 +155,15 @@ export const arbiterWorkspaceClient: ArbiterWorkspaceApi = {
   previewBranchNames: route('previewBranchNames'),
   createPhysicalWorkspace: route('createPhysicalWorkspace'),
   attachSubRepos: route('attachSubRepos'),
+  async setPrimaryRepo(params) {
+    const result = await route('setPrimaryRepo')(params)
+    emitArbiterWorkspacesChanged({
+      executionHostId: params.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+      repoId: getRepoIdFromWorktreeId(params.worktreeId),
+      worktreeId: params.worktreeId
+    })
+    return result
+  },
   precheckDetachSubRepo: route('precheckDetachSubRepo'),
   async detachSubRepo(params) {
     const result = await route('detachSubRepo')(params)

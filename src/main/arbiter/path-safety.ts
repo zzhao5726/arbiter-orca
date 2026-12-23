@@ -15,7 +15,8 @@ import {
 } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import { getArbiterStore } from './arbiter-workspace-store'
 
-const DEVICE_NAME = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i
+const DEVICE_NAME =
+  /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9\u00B9\u00B2\u00B3]|lpt[1-9\u00B9\u00B2\u00B3]) *(?:\.|$)/i
 
 export function validateContainerName(name: string): void {
   if (

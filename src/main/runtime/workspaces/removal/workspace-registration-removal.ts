@@ -1,6 +1,8 @@
 import { getLocalWorkspaceForRemoval } from '../../../arbiter/folder-removal'
 import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import { withWorktreeMutex } from '../../../arbiter/worktree-mutex'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
 import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
@@ -60,6 +62,7 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId,
   repo,
   force = false,
+  allowUnverifiedPtyStop = false,
   archive,
   beforeCallerStop
 }: {
@@ -70,6 +73,7 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId?: ExecutionHostId
   repo?: Repo
   force?: boolean
+  allowUnverifiedPtyStop?: boolean
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
@@ -126,7 +130,10 @@ export async function removeOrphanOrFolderWorktree({
       removalTarget.id,
       cleanupHostId ?? orphanHost?.id
     )
-    runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+    runtime.preservedBranchCleanup.delete(
+      removalTarget.id,
+      cleanupHostId ?? orphanHost?.id ?? 'local'
+    )
     runtime.invalidateResolvedWorktreeCache()
     runtime.invalidateWorktreeScanCacheForRepo(removalTarget.repoId)
     invalidateAuthorizedRootsCache()
@@ -135,6 +142,8 @@ export async function removeOrphanOrFolderWorktree({
   }
 
   if (!isFolderRepo(repo)) {
+    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read (E9).
+    assertWorktreeRemovalOnline(repo, removalTarget.path)
     return undefined
   }
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
@@ -186,10 +195,15 @@ export async function removeOrphanOrFolderWorktree({
   if (isRootId) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
+  if (existingMeta?.taskFolderRoot) {
+    // A Task Folder rooted in an offline distro is read below even when forced.
+    assertWslBridgePathOnline(existingMeta.taskFolderRoot)
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
+      discardSubmoduleWork: allowUnverifiedPtyStop,
       force
     })
   }
@@ -241,6 +255,7 @@ export async function removeOrphanOrFolderWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        discardSubmoduleWork: allowUnverifiedPtyStop,
         force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
         onRemainingMembers: (taskFolderMembers) => {

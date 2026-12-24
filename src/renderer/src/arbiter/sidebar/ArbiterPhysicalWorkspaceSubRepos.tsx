@@ -1,20 +1,24 @@
 import { FolderGit2, Minus, Plus, Star } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { taskFolderReviewSession } from '@/components/right-sidebar/source-control/panel/task-folder-review-session'
-import { useTaskFolderSourceControlRoute } from '@/components/right-sidebar/source-control/panel/use-task-folder-source-control-route'
+import {
+  selectTaskFolderSourceControlRepo,
+  taskFolderSourceControlKey
+} from '@/components/right-sidebar/source-control/panel/task-folder-selected-repo'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { appStoreActions } from '@/store/actions'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { resolveEffectivePrimaryRepo } from '../../../../shared/arbiter/primary-repo'
 import type {
   ArbiterAggregateProject,
   ArbiterWorkspaceExt,
   ExecutionHostId
 } from '../../../../shared/arbiter/types'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { ArbiterRepoPickerDialog } from '../dialogs/ArbiterRepoPickerDialog'
 import { openArbiterUnmountGuard } from '../dialogs/ArbiterUnmountGuardDialog'
@@ -38,10 +42,7 @@ export function ArbiterPhysicalWorkspaceSubRepos({
   const [popoverOpen, setPopoverOpen] = useState(false)
   const [picking, setPicking] = useState(false)
   const [settingPrimary, setSettingPrimary] = useState<string | null>(null)
-  const route = useTaskFolderSourceControlRoute({
-    worktreeId: worktree.id,
-    hostId: executionHostId
-  })
+  const activeRepo = useRepoById(worktree.repoId)
   const members = worktree.taskFolderMembers ?? []
   const folderId = worktree.taskFolderId ?? worktree.taskFolderRoot
   const effectivePrimaryId = resolveEffectivePrimaryRepo(
@@ -62,7 +63,7 @@ export function ArbiterPhysicalWorkspaceSubRepos({
   }
 
   function openMember(checkoutPath: string): void {
-    if (!route || !folderId) {
+    if (!folderId) {
       return
     }
     const activated = activateAndRevealWorktree(worktree.id, {
@@ -73,7 +74,13 @@ export function ArbiterPhysicalWorkspaceSubRepos({
     if (activated === false) {
       return
     }
-    taskFolderReviewSession(route, folderId).setState({ scope: checkoutPath })
+    selectTaskFolderSourceControlRepo(
+      taskFolderSourceControlKey(
+        worktree,
+        activeRepo ? getRepoExecutionHostId(activeRepo) : executionHostId
+      ),
+      checkoutPath
+    )
     appStoreActions.setRightSidebarTab('source-control')
     appStoreActions.setRightSidebarOpen(true)
     setPopoverOpen(false)
@@ -164,7 +171,7 @@ export function ArbiterPhysicalWorkspaceSubRepos({
                   >
                     <button
                       type="button"
-                      disabled={!route || !folderId}
+                      disabled={!folderId}
                       className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-default disabled:opacity-60"
                       onClick={() => openMember(member.checkoutPath)}
                     >

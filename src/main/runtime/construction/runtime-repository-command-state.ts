@@ -50,6 +50,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector, taskFolderWorktreeId) =>
       this.resolveRuntimeGitTarget(selector, taskFolderWorktreeId),
+    getFolderDiffCatalog: () => this.requireStore(),
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => this.structuredAgentModelCatalog(),

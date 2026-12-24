@@ -7,6 +7,7 @@ import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
+import { fromRemoteGitDiffReply } from '../../../../../shared/git/diff/git-diff-symlink-reply'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
   getGitDiffEncodingOptions,
@@ -22,7 +23,7 @@ export function gitDiffEncodingFromSettings(
 
 type GitDiffReadOptions = {
   taskFolderWorktreeId?: string
-  /** Showing a diff tab or its Retry may start a stopped WSL distro. Local only. */
+  /** Showing a diff tab or its Retry may start a stopped WSL distro. */
   wakeWslDistro?: boolean
   encoding?: GitDiffEncodingOptions
 }
@@ -44,6 +45,10 @@ function localWakeArgs(
   options: GitDiffReadOptions | undefined
 ): { wakeWslDistro?: true } {
   return options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {}
+}
+
+function rpcWakeArgs(options: GitDiffReadOptions | undefined): { wakeWslDistro?: true } {
+  return options?.wakeWslDistro ? { wakeWslDistro: true } : {}
 }
 
 function encodingArgs(options: GitDiffReadOptions | undefined): {
@@ -105,10 +110,11 @@ export async function getRuntimeGitDiff(
           options?.taskFolderWorktreeId
         ),
         ...args,
-        ...encodingArgs(options)
+        ...encodingArgs(options),
+        ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
-    )
+    ).then(fromRemoteGitDiffReply)
   )
 }
 
@@ -153,7 +159,8 @@ export async function getRuntimeGitCommitCompare(
   return callRuntimeRpc<GitCommitCompareResult>(
     target,
     'git.commitCompare',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
+    // Only opening a commit asks, a user act; the local twin is ungated.
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId, wakeWslDistro: true },
     { timeoutMs: 15_000 }
   )
 }
@@ -192,7 +199,8 @@ export async function getRuntimeGitBranchDiff(
           options?.taskFolderWorktreeId
         ),
         ...args,
-        ...encodingArgs(options)
+        ...encodingArgs(options),
+        ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
     )
@@ -235,7 +243,8 @@ export async function getRuntimeGitCommitDiff(
           options?.taskFolderWorktreeId
         ),
         ...args,
-        ...encodingArgs(options)
+        ...encodingArgs(options),
+        ...rpcWakeArgs(options)
       },
       { timeoutMs: 15_000 }
     )

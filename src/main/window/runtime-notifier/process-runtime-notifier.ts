@@ -101,6 +101,7 @@ export function ensureProcessRuntimeNotifier(
         repoId,
         worktreeId,
         ...(context?.hostId ? { executionHostId: context.hostId } : {}),
+        ...(context?.allowRuntimeEnvironment ? { allowRuntimeEnvironment: true } : {}),
         ...(setup ? { setup } : {}),
         ...(startup ? { startup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),

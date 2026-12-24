@@ -1,6 +1,6 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
-import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { BulkDiscardReply } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -127,6 +127,7 @@ export const gitApi = {
     worktreePath: string
     connectionId?: string
     expectedUpstream: GitForkSyncExpectedUpstream
+    background?: boolean
   }): Promise<GitForkSyncResult> => ipcRenderer.invoke('git:syncFork', args),
   push: (args: {
     worktreePath: string
@@ -264,7 +265,7 @@ export const gitApi = {
     filePaths: string[]
     connectionId?: string
     stagedPaths?: string[]
-  }): Promise<void | DiscardStagedReceipt> => ipcRenderer.invoke('git:bulkDiscard', args),
+  }): Promise<void | BulkDiscardReply> => ipcRenderer.invoke('git:bulkDiscard', args),
   remoteFileUrl: (args: {
     worktreePath: string
     relativePath: string

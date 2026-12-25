@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getLocalWorkspaceForRemoval } from '../../../arbiter/folder-removal'
 import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
@@ -102,10 +103,15 @@ export async function removeFolderWorkspace(
   if (isRootId) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
+  if (existingMeta?.taskFolderRoot) {
+    // A Task Folder rooted in an offline distro is read below even when forced.
+    assertWslBridgePathOnline(existingMeta.taskFolderRoot)
+  }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force
     })
   }
@@ -158,6 +164,7 @@ export async function removeFolderWorkspace(
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        discardSubmoduleWork: args.allowUnverifiedPtyStop,
         force: args.force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
         onRemainingMembers: (taskFolderMembers) => {

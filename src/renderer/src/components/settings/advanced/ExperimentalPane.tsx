@@ -8,6 +8,7 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import {
   bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
+  macTerminalHostIdentitySettingAvailable,
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
@@ -18,7 +19,7 @@ import { ArbiterSidebarSettingsToggle } from '@/arbiter/sidebar/ArbiterSidebarSe
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
-import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
+import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -69,10 +70,12 @@ export function ExperimentalPane({
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
   const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
-  const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
   ])
+  const showMacTerminalHostIdentity =
+    macTerminalHostIdentitySettingAvailable() &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().macTerminalHostIdentity])
   const showSlackQuestionCards = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().slackQuestionCards
   ])
@@ -270,10 +273,6 @@ export function ExperimentalPane({
           </SearchableSetting>
         ) : null}
 
-        {showAppRail ? (
-          <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
-
         {showActivityCenter ? (
           <ActivityCenterExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
@@ -282,6 +281,10 @@ export function ExperimentalPane({
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showMacTerminalHostIdentity ? (
+          <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showSlackQuestionCards ? (

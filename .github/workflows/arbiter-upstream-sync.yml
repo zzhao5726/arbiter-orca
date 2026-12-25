@@ -10,6 +10,10 @@ on:
         description: '指定上游稳定桌面 Tag（如 v1.4.322），留空自动取最新稳定版'
         required: false
         type: string
+      source_branch:
+        description: '可选：校验并推进已推送的同步分支（如 sync/upstream-v1.4.322）'
+        required: false
+        type: string
       auto_merge_release:
         description: '校验通过后是否自动合并进 release 触发双平台构建'
         required: false
@@ -51,6 +55,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.ARBITER_SYNC_TOKEN }}
           TARGET_TAG: ${{ inputs.target_tag || '' }}
+          SOURCE_BRANCH: ${{ github.event_name == 'workflow_dispatch' && inputs.source_branch || '' }}
           FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.force_run) || 'false' }}
         run: |
           set -euo pipefail
@@ -63,11 +68,14 @@ jobs:
   sync:
     name: 合并校验并推进 release
     needs: detect
-    if: github.repository == 'zzhao5726/arbiter-orca' && needs.detect.outputs.action == 'sync'
+    if: >-
+      github.repository == 'zzhao5726/arbiter-orca' &&
+      (needs.detect.outputs.action == 'sync' || needs.detect.outputs.action == 'validate_branch')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ secrets.ARBITER_SYNC_TOKEN }}
+      SYNC_ACTION: ${{ needs.detect.outputs.action }}
       TARGET_TAG: ${{ needs.detect.outputs.target_tag }}
       PREV_UPSTREAM_VERSION: ${{ needs.detect.outputs.prev_upstream_version }}
       MAIN_SHA: ${{ needs.detect.outputs.main_sha }}
@@ -76,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
+          ref: ${{ needs.detect.outputs.action == 'validate_branch' && needs.detect.outputs.branch || 'main' }}
           fetch-depth: 0
           token: ${{ secrets.ARBITER_SYNC_TOKEN }}
           persist-credentials: true
@@ -89,6 +97,27 @@ jobs:
           git fetch --no-tags upstream "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
           git config user.name "arbiter-sync[bot]"
           git config user.email "arbiter-sync[bot]@users.noreply.github.com"
+
+          if [ "${SYNC_ACTION}" = "validate_branch" ]; then
+            git fetch origin main
+            missing=""
+            if ! git merge-base --is-ancestor "refs/tags/${TARGET_TAG}" HEAD; then
+              missing="分支 ${BRANCH} 未包含上游 Tag ${TARGET_TAG}（请使用 Merge commit 合并）"
+            elif ! git merge-base --is-ancestor origin/main HEAD; then
+              missing="分支 ${BRANCH} 未包含最新 origin/main（请基于最新 origin/main 合并）"
+            fi
+            if [ -n "${missing}" ]; then
+              printf '%s\n' "${missing}" > "${RUNNER_TEMP}/checks.log"
+              FAILURE_KIND=checks_failed \
+              ERROR_LOG_PATH="${RUNNER_TEMP}/checks.log" \
+                node config/scripts/release/arbiter/sync-upstream-release.mjs report-failure
+              echo "merge_outcome=conflict" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+            echo "merge_outcome=ready" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
           git checkout -b "${BRANCH}" "${MAIN_SHA}"
 
           set +e
@@ -200,11 +229,18 @@ jobs:
         if: steps.merge.outputs.merge_outcome == 'ready' && steps.checks.outputs.checks_outcome == 'passed'
         run: |
           set -euo pipefail
+          git config user.name "arbiter-sync[bot]"
+          git config user.email "arbiter-sync[bot]@users.noreply.github.com"
           git add \
             src/shared/rpc-contract/rpc-params-catalog.generated.ts \
             src/shared/plugins/languages/protected-copy-keys.json \
             src/renderer/src/i18n/en-runtime-required.json
-          git rev-parse -q --verify MERGE_HEAD >/dev/null
-          git commit -m "chore(sync): 同步上游 stablyai/orca ${TARGET_TAG}"
-          git push origin "HEAD:refs/heads/${BRANCH}"
+          if [ "${SYNC_ACTION}" = "sync" ]; then
+            git rev-parse -q --verify MERGE_HEAD >/dev/null
+            git commit -m "chore(sync): 同步上游 stablyai/orca ${TARGET_TAG}"
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          elif ! git diff --cached --quiet; then
+            git commit -m "chore(sync): 重算上游 ${TARGET_TAG} 生成文件"
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          fi
           node config/scripts/release/arbiter/sync-upstream-release.mjs publish-pr

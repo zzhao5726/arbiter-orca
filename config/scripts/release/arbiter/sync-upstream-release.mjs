@@ -29,7 +29,20 @@ const SYNC_LABEL_SPECS = [
   { name: LABEL_BLOCKED, color: 'b60205', description: '上游同步自动处理受阻，待人工介入' }
 ]
 const MAX_ERROR_LOG_CHARS = 10_000
+const MAX_CHECKS_FAILED_ATTEMPTS = 2
 const ACTIVE_RUN_STATUSES = ['in_progress', 'queued', 'waiting']
+
+function encodeRefPath(refName) {
+  return refName.split('/').map(encodeURIComponent).join('/')
+}
+
+function parseIssueAttempts(issueBody) {
+  if (typeof issueBody !== 'string') {
+    return 0
+  }
+  const match = issueBody.match(/<!--\s*arbiter-sync:[^>]*\battempts=(\d+)\b[^>]*-->/)
+  return match ? Number.parseInt(match[1], 10) : 0
+}
 
 function readRequiredEnv(name) {
   const value = process.env[name]?.trim() || ''
@@ -170,6 +183,7 @@ async function runDetect() {
   const upstreamRepo = process.env.UPSTREAM_REPO?.trim() || 'stablyai/orca'
   const token = readRequiredEnv('GH_TOKEN')
   const targetTagInput = process.env.TARGET_TAG?.trim() || ''
+  const sourceBranch = process.env.SOURCE_BRANCH?.trim() || ''
   const forceRun = process.env.FORCE_RUN?.trim() === 'true'
 
   const mainRef = await githubJson(
@@ -179,6 +193,54 @@ async function runDetect() {
   const mainSha = mainRef?.object?.sha
   if (typeof mainSha !== 'string' || !mainSha) {
     throw new Error(`Unable to resolve main branch SHA for ${forkRepo}`)
+  }
+
+  if (sourceBranch) {
+    if (!sourceBranch.startsWith('sync/upstream-')) {
+      throw new Error(`Invalid SOURCE_BRANCH "${sourceBranch}"; expected sync/upstream-*`)
+    }
+    const sourceRef = await githubJson(
+      `https://api.github.com/repos/${forkRepo}/git/ref/heads/${encodeRefPath(sourceBranch)}`,
+      token
+    )
+    if (typeof sourceRef?.object?.sha !== 'string' || !sourceRef.object.sha) {
+      throw new Error(`Unable to resolve source branch SHA for ${sourceBranch}`)
+    }
+    const resolvedTagInput = targetTagInput || sourceBranch.slice('sync/upstream-'.length)
+    const target = await resolveTargetRelease(upstreamRepo, token, resolvedTagInput)
+    const { baseSha, baseTimeMs } = await resolveForkUpstreamBase(
+      forkRepo,
+      upstreamRepo,
+      mainSha,
+      token
+    )
+    const current = await resolveSyncedUpstreamVersion(forkRepo, upstreamRepo, mainSha, token)
+
+    if (
+      baseSha &&
+      (await isUpstreamReleaseIncluded(upstreamRepo, baseSha, baseTimeMs, target.tag, token))
+    ) {
+      writeOutputs({
+        action: 'noop',
+        reason: 'already_synced',
+        target_tag: target.tag,
+        target_version: target.core,
+        prev_upstream_version: current.upstreamVersion,
+        main_sha: mainSha,
+        branch: sourceBranch
+      })
+      return
+    }
+
+    writeOutputs({
+      action: 'validate_branch',
+      target_tag: target.tag,
+      target_version: target.core,
+      prev_upstream_version: current.upstreamVersion,
+      main_sha: mainSha,
+      branch: sourceBranch
+    })
+    return
   }
 
   const target = await resolveTargetRelease(upstreamRepo, token, targetTagInput)
@@ -263,8 +325,16 @@ async function reportFailure({
   errorLogPath
 }) {
   await ensureLabels(forkRepo, token)
+  const existingIssue = await findOpenIssueByTag(forkRepo, token, targetTag)
+  const prevAttempts = parseIssueAttempts(existingIssue?.body)
+  const nextAttempts =
+    failureKind === 'checks_failed'
+      ? prevAttempts + 1
+      : failureKind === 'merge_conflict'
+        ? 0
+        : prevAttempts
   const runUrl = currentRunUrl(forkRepo)
-  const marker = `<!-- arbiter-sync: tag=${targetTag} base=${mainSha} branch=${branch} kind=${failureKind} -->`
+  const marker = `<!-- arbiter-sync: tag=${targetTag} base=${mainSha} branch=${branch} kind=${failureKind} attempts=${nextAttempts} -->`
 
   const sections = [marker]
   const metaLines = [
@@ -320,16 +390,16 @@ async function reportFailure({
         '## 处理步骤',
         '',
         '```bash',
-        `git fetch origin && git fetch upstream --tags`,
-        `git checkout -B ${branch} ${mainSha}`,
+        'git fetch origin --prune && git fetch upstream --tags',
+        `git checkout -B ${branch} origin/main`,
         `git merge --no-ff --no-commit ${targetTag}`,
         '```',
         '',
-        '完成要求：',
-        '- 保留 Merge commit（禁止 Squash / Rebase）。',
-        '- 确保 `pnpm-lock.yaml` 与目标上游 Tag 一致。',
-        '- 按需重算生成文件并确保通过 `node config/scripts/release/arbiter/verify-arbiter-customizations.mjs`、本地化校验、RPC 目录校验及 `typecheck:ci`。',
-        '- 若 `release` 空闲且无进行中预览版构建，创建 `release` 并提 PR 后保留 Merge commit 合入 `release` 触发双平台构建。'
+        '完成要求（服务器侧不执行 `pnpm install`、`typecheck` 或编译）：',
+        '- 保留 Merge commit（禁止 Squash / Rebase），保持 `pnpm-lock.yaml` 与目标上游 Tag 一致。',
+        '- 仅执行零依赖校验：`git diff --quiet <TAG> -- pnpm-lock.yaml` 和 `node config/scripts/release/arbiter/verify-arbiter-customizations.mjs`。',
+        `- 推送分支后触发云端校验与构建：\`gh workflow run arbiter-upstream-sync.yml -f target_tag=${targetTag} -f source_branch=${branch} -f force_run=true\`。`,
+        `- 连续 \`checks_failed\` 达 ${MAX_CHECKS_FAILED_ATTEMPTS} 次将自动标记 \`${LABEL_BLOCKED}\` 转人工处理。`
       ].join('\n')
     )
   }
@@ -352,16 +422,23 @@ async function reportFailure({
         ? `chore(sync): ${targetTag} 上游同步校验失败，待处理`
         : `chore(sync): ${targetTag} 上游同步存在冲突，待处理`
 
-  const existingIssue = await findOpenIssueByTag(forkRepo, token, targetTag)
   if (existingIssue) {
-    const labels = existingIssue ? issueLabelNames(existingIssue) : []
-    const nextLabels =
+    const labels = issueLabelNames(existingIssue)
+    const stripped = labels.filter((name) => !AGENT_SYNC_LABELS.includes(name))
+    let nextLabels = labels
+    if (failureKind === 'checks_failed') {
+      nextLabels =
+        nextAttempts >= MAX_CHECKS_FAILED_ATTEMPTS
+          ? [...stripped, LABEL_BLOCKED]
+          : [...stripped, LABEL_NEEDS_AGENT]
+    } else if (
       failureKind !== 'release_busy' &&
       !labels.includes(LABEL_IN_PROGRESS) &&
       !labels.includes(LABEL_BLOCKED) &&
       !labels.includes(LABEL_NEEDS_AGENT)
-        ? [...labels, LABEL_NEEDS_AGENT]
-        : labels
+    ) {
+      nextLabels = [...labels, LABEL_NEEDS_AGENT]
+    }
     const updated = await githubJson(
       `https://api.github.com/repos/${forkRepo}/issues/${existingIssue.number}`,
       token,
@@ -372,7 +449,12 @@ async function reportFailure({
     return
   }
 
-  const initialLabels = failureKind === 'release_busy' ? [] : [LABEL_NEEDS_AGENT]
+  const initialLabels =
+    failureKind === 'release_busy'
+      ? []
+      : failureKind === 'checks_failed' && nextAttempts >= MAX_CHECKS_FAILED_ATTEMPTS
+        ? [LABEL_BLOCKED]
+        : [LABEL_NEEDS_AGENT]
   const created = await githubJson(`https://api.github.com/repos/${forkRepo}/issues`, token, {
     method: 'POST',
     body: { title, body, labels: initialLabels }

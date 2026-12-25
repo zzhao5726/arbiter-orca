@@ -503,3 +503,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1)
   })
 }
+
+export {
+  compareTriples,
+  fetchDesktopStableReleasesPage,
+  fetchUpstreamReleasesCovering,
+  formatUpstreamSection,
+  githubJson,
+  isUpstreamReleaseIncluded,
+  parseDesktopStableTag,
+  resolveForkUpstreamBase,
+  resolveSyncedUpstreamVersion,
+  sortReleasesDesc
+}

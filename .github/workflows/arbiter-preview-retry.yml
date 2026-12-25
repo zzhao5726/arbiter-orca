@@ -1,0 +1,45 @@
+name: Arbiter 预览版排队自动重试
+
+on:
+  workflow_run:
+    workflows: ['Arbiter 预览版']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: '指定要检查/重试的 Arbiter 预览版 Run ID'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arbiter-preview-retry-${{ github.event.workflow_run.id || inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: 判断排队超时并按需重跑
+    if: >-
+      github.repository == 'zzhao5726/arbiter-orca' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: config/scripts/release/arbiter
+          persist-credentials: false
+      - name: 检查失败原因并自动重跑或记录 Issue
+        env:
+          GH_TOKEN: ${{ secrets.ARBITER_SYNC_TOKEN }}
+          TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          MAX_ATTEMPTS: '30'
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "错误: 缺少仓库 Secret ARBITER_SYNC_TOKEN（Classic PAT 需勾选 repo + workflow；Fine-grained PAT 需授予 Contents、Pull requests、Workflows、Issues、Actions 读写权限）。" >&2
+            exit 1
+          fi
+          node config/scripts/release/arbiter/retry-preview-hosted-runner.mjs

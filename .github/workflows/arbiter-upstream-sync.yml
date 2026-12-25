@@ -1,0 +1,210 @@
+name: Arbiter 上游同步
+
+on:
+  schedule:
+    # 北京时间每天 09:00 检查上游稳定桌面 Release
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      target_tag:
+        description: '指定上游稳定桌面 Tag（如 v1.4.322），留空自动取最新稳定版'
+        required: false
+        type: string
+      auto_merge_release:
+        description: '校验通过后是否自动合并进 release 触发双平台构建'
+        required: false
+        default: true
+        type: boolean
+      force_run:
+        description: '忽略已有的同版本未关闭 Issue，强制重新尝试'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arbiter-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: 检测上游新稳定版
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      action: ${{ steps.check.outputs.action }}
+      target_tag: ${{ steps.check.outputs.target_tag }}
+      target_version: ${{ steps.check.outputs.target_version }}
+      prev_upstream_version: ${{ steps.check.outputs.prev_upstream_version }}
+      main_sha: ${{ steps.check.outputs.main_sha }}
+      branch: ${{ steps.check.outputs.branch }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: config/scripts/release/arbiter
+          persist-credentials: false
+      - name: 检测待同步上游版本
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.ARBITER_SYNC_TOKEN }}
+          TARGET_TAG: ${{ inputs.target_tag || '' }}
+          FORCE_RUN: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.force_run) || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "错误: 缺少仓库 Secret ARBITER_SYNC_TOKEN（Classic PAT 需勾选 repo + workflow；Fine-grained PAT 需授予 Contents、Pull requests、Workflows、Issues、Actions 读写权限）。" >&2
+            exit 1
+          fi
+          node config/scripts/release/arbiter/sync-upstream-release.mjs detect
+
+  sync:
+    name: 合并校验并推进 release
+    needs: detect
+    if: github.repository == 'zzhao5726/arbiter-orca' && needs.detect.outputs.action == 'sync'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.ARBITER_SYNC_TOKEN }}
+      TARGET_TAG: ${{ needs.detect.outputs.target_tag }}
+      PREV_UPSTREAM_VERSION: ${{ needs.detect.outputs.prev_upstream_version }}
+      MAIN_SHA: ${{ needs.detect.outputs.main_sha }}
+      BRANCH: ${{ needs.detect.outputs.branch }}
+      AUTO_MERGE_RELEASE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.auto_merge_release) || 'true' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.ARBITER_SYNC_TOKEN }}
+          persist-credentials: true
+
+      - name: 拉取上游 Tag 并尝试合并
+        id: merge
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/stablyai/orca.git
+          git fetch --no-tags upstream "refs/tags/${TARGET_TAG}:refs/tags/${TARGET_TAG}"
+          git config user.name "arbiter-sync[bot]"
+          git config user.email "arbiter-sync[bot]@users.noreply.github.com"
+          git checkout -b "${BRANCH}" "${MAIN_SHA}"
+
+          set +e
+          git merge --no-ff --no-commit "${TARGET_TAG}"
+          merge_rc=$?
+          set -e
+
+          if ! git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
+            echo "错误: git merge 未进入合并状态（exit=${merge_rc}）" >&2
+            exit 1
+          fi
+
+          generated_files=(
+            "src/shared/rpc-contract/rpc-params-catalog.generated.ts"
+            "src/shared/plugins/languages/protected-copy-keys.json"
+            "src/renderer/src/i18n/en-runtime-required.json"
+          )
+
+          mapfile -t unmerged < <(git diff --name-only --diff-filter=U)
+          real_conflicts=()
+          for file in "${unmerged[@]}"; do
+            is_generated=false
+            for gen in "${generated_files[@]}"; do
+              if [ "$file" = "$gen" ]; then
+                is_generated=true
+                break
+              fi
+            done
+            if [ "$is_generated" = false ]; then
+              real_conflicts+=("$file")
+            fi
+          done
+
+          if [ "${#real_conflicts[@]}" -gt 0 ]; then
+            printf '%s\n' "${real_conflicts[@]}" > "${RUNNER_TEMP}/conflicts.txt"
+            git merge --abort
+            FAILURE_KIND=merge_conflict \
+            CONFLICT_FILES_PATH="${RUNNER_TEMP}/conflicts.txt" \
+              node config/scripts/release/arbiter/sync-upstream-release.mjs report-failure
+            echo "merge_outcome=conflict" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          for file in "${unmerged[@]}"; do
+            git checkout --theirs -- "$file"
+            git add -- "$file"
+          done
+          echo "merge_outcome=ready" >> "${GITHUB_OUTPUT}"
+
+      - name: 安装依赖
+        if: steps.merge.outputs.merge_outcome == 'ready'
+        uses: ./.github/actions/install-node-dependencies
+
+      - name: 安装移动端依赖
+        if: steps.merge.outputs.merge_outcome == 'ready'
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: 配置 Bun
+        if: steps.merge.outputs.merge_outcome == 'ready'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+
+      - name: 重算生成文件并执行静态校验
+        id: checks
+        if: steps.merge.outputs.merge_outcome == 'ready'
+        run: |
+          set -euo pipefail
+          set +e
+          (
+            set -euo pipefail
+            echo "== 重算生成文件 =="
+            node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs
+            node config/scripts/localization/catalog-validation/protected-copy-keys.mjs --fix
+            node config/scripts/localization/catalog-validation/generate-runtime-required-english-catalog.mjs --fix
+
+            echo "== 校验 pnpm-lock.yaml 与上游一致 =="
+            git diff --quiet "${TARGET_TAG}" -- pnpm-lock.yaml
+
+            echo "== 校验 Arbiter 核心定制点 =="
+            node config/scripts/release/arbiter/verify-arbiter-customizations.mjs
+
+            echo "== 校验 RPC 参数目录 =="
+            node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
+
+            echo "== 校验本地化目录 =="
+            bun config/scripts/localization/catalog-validation/verify-localization-catalogs.mjs
+            node config/scripts/localization/catalog-validation/protected-copy-keys.mjs
+            node config/scripts/localization/catalog-validation/generate-runtime-required-english-catalog.mjs
+
+            echo "== 执行 typecheck:ci =="
+            pnpm run typecheck:ci
+          ) 2>&1 | tee "${RUNNER_TEMP}/checks.log"
+          rc="${PIPESTATUS[0]}"
+          set -e
+
+          if [ "$rc" -ne 0 ]; then
+            git reset --hard HEAD
+            FAILURE_KIND=checks_failed \
+            ERROR_LOG_PATH="${RUNNER_TEMP}/checks.log" \
+              node config/scripts/release/arbiter/sync-upstream-release.mjs report-failure
+            echo "checks_outcome=failed" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "checks_outcome=passed" >> "${GITHUB_OUTPUT}"
+
+      - name: 提交推送并推进 release
+        if: steps.merge.outputs.merge_outcome == 'ready' && steps.checks.outputs.checks_outcome == 'passed'
+        run: |
+          set -euo pipefail
+          git add \
+            src/shared/rpc-contract/rpc-params-catalog.generated.ts \
+            src/shared/plugins/languages/protected-copy-keys.json \
+            src/renderer/src/i18n/en-runtime-required.json
+          git rev-parse -q --verify MERGE_HEAD >/dev/null
+          git commit -m "chore(sync): 同步上游 stablyai/orca ${TARGET_TAG}"
+          git push origin "HEAD:refs/heads/${BRANCH}"
+          node config/scripts/release/arbiter/sync-upstream-release.mjs publish-pr

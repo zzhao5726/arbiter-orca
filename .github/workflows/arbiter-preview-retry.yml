@@ -1,4 +1,4 @@
-name: Arbiter 预览版排队自动重试
+name: Arbiter 预览版后续处理（自动合回 main 与排队重试）
 
 on:
   workflow_run:
@@ -7,9 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: '指定要检查/重试的 Arbiter 预览版 Run ID'
+        description: '指定要处理的 Arbiter 预览版 Run ID'
         required: true
         type: string
+      mode:
+        description: '处理模式（auto 自动按 run 结论判断）'
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - retry
+          - merge-release
 
 permissions:
   contents: read
@@ -23,7 +32,8 @@ jobs:
     name: 判断排队超时并按需重跑
     if: >-
       github.repository == 'zzhao5726/arbiter-orca' &&
-      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure')
+      ((github.event_name == 'workflow_dispatch' && inputs.mode != 'merge-release') ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -42,4 +52,29 @@ jobs:
             echo "错误: 缺少仓库 Secret ARBITER_SYNC_TOKEN（Classic PAT 需勾选 repo + workflow；Fine-grained PAT 需授予 Contents、Pull requests、Workflows、Issues、Actions 读写权限）。" >&2
             exit 1
           fi
-          node config/scripts/release/arbiter/retry-preview-hosted-runner.mjs
+          node config/scripts/release/arbiter/retry-preview-hosted-runner.mjs retry
+
+  merge_release:
+    name: 构建成功后自动合并 release 回 main
+    if: >-
+      github.repository == 'zzhao5726/arbiter-orca' &&
+      ((github.event_name == 'workflow_dispatch' && (inputs.mode == 'merge-release' || inputs.mode == 'auto')) ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'release'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: config/scripts/release/arbiter
+          persist-credentials: false
+      - name: 保留 Merge commit 合并 release 回 main 并清理分支
+        env:
+          GH_TOKEN: ${{ secrets.ARBITER_SYNC_TOKEN }}
+          TARGET_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "错误: 缺少仓库 Secret ARBITER_SYNC_TOKEN（Classic PAT 需勾选 repo + workflow；Fine-grained PAT 需授予 Contents、Pull requests、Workflows、Issues、Actions 读写权限）。" >&2
+            exit 1
+          fi
+          node config/scripts/release/arbiter/retry-preview-hosted-runner.mjs merge-release

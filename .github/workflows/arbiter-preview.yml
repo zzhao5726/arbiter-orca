@@ -49,14 +49,36 @@ jobs:
     name: 构建远程服务端模板 (orcad-template)
     needs: prepare
     if: github.repository == 'zzhao5726/arbiter-orca'
-    permissions:
-      contents: read
-      actions: read
-    uses: ./.github/workflows/qualified-orcad-template.yml
-    with:
-      ref: ${{ github.sha }}
-      reuse_windows_prebuild_cache: true
-      standalone_bun: ${{ vars.ORCA_ORCAD_STANDALONE_BUN == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - name: 复用上游 9 平台预编译原生槽位
+        run: |
+          set -euo pipefail
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
+            config/scripts/release/arbiter/hydrate-upstream-orcad-prebuilds.mjs \
+            --upstream-version "${{ needs.prepare.outputs.upstream_version }}"
+          pnpm build:orcad-prebuilds --require-slots
+          pnpm build:orcad-prebuilds --require-slots linux-x64-glibc217
+      - name: 使用本仓 JS 组装远程服务端模板
+        run: pnpm build:orcad-template
+      - name: 上传远程服务端模板 (orcad-template)
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-template
+          path: out/orcad-template/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
 
   preview:
     name: 构建 macOS (Apple Silicon)

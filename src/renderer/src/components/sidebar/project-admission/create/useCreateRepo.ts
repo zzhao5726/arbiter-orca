@@ -27,6 +27,7 @@ import {
   readWslHostWindowsDriveRefusal,
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useCreateRepo(
   fetchWorktrees: (
@@ -39,12 +40,13 @@ export function useCreateRepo(
   closeModal: () => void,
   onGitRepoReady?: (repoId: string, executionHostId?: ExecutionHostId) => void | Promise<void>,
   options: {
+    folderHandoff?: FolderHandoff
     hostId?: string | null
     runtimeEnvironmentId?: string | null
     onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal, kind: 'git' | 'folder') => void
   } = {}
 ) {
-  const { onWindowsDriveRefusal } = options
+  const { onWindowsDriveRefusal, folderHandoff } = options
   const [createName, setCreateName] = useState('')
   const [createParent, setCreateParent] = useState('')
   const [createKindChoice, setCreateKindChoice] = useState<'git' | 'folder' | null>(null)
@@ -186,34 +188,35 @@ export function useCreateRepo(
             if (!isCurrent()) {
               return
             }
-            await markOnboardingProjectAdded('addedFolder')
-            closeModal()
-            return
-          }
-          // Folder projects activate their synthetic root before close, matching the add-folder path.
-          await (ownerOptions.executionHostId
-            ? fetchWorktrees(repo.id, {
-                executionHostId: ownerOptions.executionHostId
+          } else {
+            await (ownerOptions.executionHostId
+              ? fetchWorktrees(repo.id, {
+                  executionHostId: ownerOptions.executionHostId
+                })
+              : fetchWorktrees(repo.id))
+            if (!isCurrent()) {
+              return
+            }
+            const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
+              (worktree) =>
+                ownerOptions.executionHostId === undefined ||
+                worktree.hostId === ownerOptions.executionHostId
+            )
+            if (folderWorktree && !folderHandoff) {
+              activateAndRevealWorktree(folderWorktree.id, {
+                sidebarRevealBehavior: 'auto',
+                ...(ownerOptions.executionHostId
+                  ? { executionHostId: ownerOptions.executionHostId }
+                  : {})
               })
-            : fetchWorktrees(repo.id))
+            }
+          }
+          await markOnboardingProjectAdded('addedFolder')
           if (!isCurrent()) {
             return
           }
-          const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
-            (worktree) =>
-              ownerOptions.executionHostId === undefined ||
-              worktree.hostId === ownerOptions.executionHostId
-          )
-          if (folderWorktree) {
-            activateAndRevealWorktree(folderWorktree.id, {
-              sidebarRevealBehavior: 'auto',
-              ...(ownerOptions.executionHostId
-                ? { executionHostId: ownerOptions.executionHostId }
-                : {})
-            })
-          }
-          await markOnboardingProjectAdded('addedFolder')
           closeModal()
+          await folderHandoff?.onProjectAdded(repo.id, ownerOptions.executionHostId)
         }
       } catch (err) {
         if (!isCurrent()) {
@@ -231,6 +234,7 @@ export function useCreateRepo(
       createName,
       createParent,
       fetchWorktrees,
+      folderHandoff,
       mountedRef,
       closeModal,
       onGitRepoReady,

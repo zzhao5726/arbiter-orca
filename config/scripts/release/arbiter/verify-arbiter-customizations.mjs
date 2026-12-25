@@ -9,6 +9,7 @@ const REQUIRED_FILES = [
   '.github/workflows/arbiter-preview.yml',
   '.github/workflows/arbiter-upstream-sync.yml',
   '.github/workflows/arbiter-preview-retry.yml',
+  'config/scripts/release/arbiter/hydrate-upstream-orcad-prebuilds.mjs',
   'config/scripts/release/arbiter/resolve-arbiter-release.mjs',
   'config/scripts/release/arbiter/sign-mac-custom.mjs',
   'src/main/updater/mac-install/mac-adhoc-self-updater.ts',
@@ -46,6 +47,10 @@ const REQUIRED_MARKERS = [
   {
     file: 'src/main/ipc/filesystem/watchers/filesystem-watcher-ipc-registration.ts',
     markers: ['isArbiterAggregateRoot']
+  },
+  {
+    file: '.github/workflows/arbiter-preview.yml',
+    markers: ['hydrate-upstream-orcad-prebuilds.mjs']
   },
   {
     file: '.github/workflows/node-server-tests.yml',

@@ -85,7 +85,7 @@ async function githubJson(url, token, options = {}) {
       throw error
     }
     if (res.ok) {
-      return res.json()
+      return res.status === 204 ? null : res.json()
     }
     if (res.status >= 500 && attempt < 2) {
       await sleep(1000 * (attempt + 1))

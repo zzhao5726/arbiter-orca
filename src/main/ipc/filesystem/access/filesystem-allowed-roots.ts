@@ -9,7 +9,7 @@ import {
   computeWorkspaceRootWithin,
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
-} from '../../worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
 import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
@@ -32,9 +32,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
 import { getLocalTaskFolderRoots } from './local-task-folder-roots'
 
-type FolderScopeStore = Pick<RuntimeStore, 'getRepos'> &
-  Partial<Pick<RuntimeStore, 'getProjectGroups' | 'getFolderWorkspaces'>>
-
 export function isArbiterAggregateRoot(path: string): boolean {
   const key = comparableLocalPath(path)
   return Object.values(getArbiterStore().getSnapshot().projects).some(
@@ -44,10 +41,6 @@ export function isArbiterAggregateRoot(path: string): boolean {
 
 function filterLocalRepos(repos: readonly Repo[]): Repo[] {
   return repos.filter((repo) => !hasRemoteFilesystemOwner(repo))
-}
-
-export function getLocalRepos(store: RuntimeStore) {
-  return filterLocalRepos(store.getRepos())
 }
 
 function isRemoteOnlyFolderScope(
@@ -90,9 +83,7 @@ function hasRemoteFolderWorkspaceOwner(
 }
 
 function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): string[] {
-  const scopeStore = store as FolderScopeStore
-  // Narrow RuntimeStore doubles may omit additive folder-scope methods.
-  const projectGroups = scopeStore.getProjectGroups?.() ?? []
+  const projectGroups = store.getProjectGroups()
   const childGroupIndex = buildProjectGroupChildIndex(projectGroups)
   const roots: string[] = []
   for (const group of projectGroups) {
@@ -109,7 +100,7 @@ function getLocalFolderScopeRoots(store: RuntimeStore, repos: readonly Repo[]): 
       roots.push(resolve(group.parentPath))
     }
   }
-  for (const workspace of scopeStore.getFolderWorkspaces?.() ?? []) {
+  for (const workspace of store.getFolderWorkspaces?.() ?? []) {
     if (
       !isRemoteOnlyFolderScope(
         workspace.folderPath,
@@ -173,7 +164,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
   const repos = store.getRepos()
   const localRepos = filterLocalRepos(repos)
   const localRepoIds = new Set(localRepos.map((repo) => repo.id))
-  const localProjectMemberRoots = (store.getProjects?.() ?? []).flatMap((project) =>
+  const localProjectMemberRoots = store.getProjects().flatMap((project) =>
     (project.members ?? [])
       .filter((member) => {
         if (!member.sourcePath || !isAbsolute(member.sourcePath)) {
@@ -253,7 +244,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
               getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id))
             ),
             ALLOWED_ROOT_WSL_HOME_DEADLINE_MS,
-            // An uncached home is only probed while its distro runs (E9).
+            // An uncached home is only probed while its distro runs.
             readWslHome,
             () => {
               usedDeadlineFallback = true

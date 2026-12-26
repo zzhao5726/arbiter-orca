@@ -28,6 +28,7 @@ import {
   wslOfflineWorkspaceDistro
 } from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
 export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOptions = {}): void {
@@ -116,7 +117,11 @@ function runNativeDelete(target: Worktree): void {
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
   if (skipConfirm && !hasLineageChildren) {
-    void runWorktreeDeletesInParallel([target])
+    runUnlessUnsavedInOtherWindow(
+      [target],
+      () => void runWorktreeDeletesInParallel([target]),
+      () => runWorktreeBatchDelete(toWorktreeDeleteIdentities([target]), { forceConfirm: true })
+    )
     return
   }
   state.openModal('delete-worktree', {
@@ -201,13 +206,20 @@ function runNativeBatchDelete(targets: Worktree[], options: WorktreeBatchDeleteO
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, targets).length === 0
   if (skipConfirm) {
-    void runWorktreeDeletesInParallel(targets, {
-      onForceDeleted: (deletedTarget) => options.onDeleted?.([deletedTarget])
-    }).then((deletedTargets) => {
-      if (deletedTargets.length > 0) {
-        options.onDeleted?.(deletedTargets)
-      }
-    })
+    const deleteNow = (): void =>
+      void runWorktreeDeletesInParallel(targets, {
+        onForceDeleted: (deletedTarget) => options.onDeleted?.([deletedTarget])
+      }).then((deletedTargets) => {
+        if (deletedTargets.length > 0) {
+          options.onDeleted?.(deletedTargets)
+        }
+      })
+    runUnlessUnsavedInOtherWindow(targets, deleteNow, () =>
+      runWorktreeBatchDelete(toWorktreeDeleteIdentities(targets), {
+        ...options,
+        forceConfirm: true
+      })
+    )
     return
   }
 

@@ -2,8 +2,8 @@ import { getLocalWorkspaceForRemoval } from '../../../arbiter/folder-removal'
 import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import { withWorktreeMutex } from '../../../arbiter/worktree-mutex'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
-import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
+import type { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../workspace-removal-target'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -39,9 +39,9 @@ import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-
 import { teardownStops } from './owned-session-teardown-policy'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
-type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
+export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
-    OrcaRuntimeWithRemoveManagedWorktree,
+    OrcaRuntimeWithResolveWorktreeRemovalTarget,
     | 'getLocalProvider'
     | 'onPtyStopped'
     | 'acquireFileWatcherRemoval'
@@ -142,7 +142,7 @@ export async function removeOrphanOrFolderWorktree({
   }
 
   if (!isFolderRepo(repo)) {
-    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read (E9).
+    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read, which could start its distro.
     assertWorktreeRemovalOnline(repo, removalTarget.path)
     return undefined
   }

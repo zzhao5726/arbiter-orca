@@ -10,13 +10,13 @@ import { getArbiterStore } from '../../../arbiter/arbiter-workspace-store'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import {
   clampTaskNameSegment,
   finishWorktreeBranchSegment,
   finishWorktreeNameSegment,
   sanitizeWorktreeBranchSegments
-} from '../../../ipc/worktrees/paths/worktree-name-sanitization'
+} from '../../../workspaces/paths/worktree-name-sanitization'
 import { foldLatinAccents } from '../../../../shared/text/latin-accent-folding'
 import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-companion-members'
 import { assertTaskFolderInitialCommits } from './task-folder-initial-commits'

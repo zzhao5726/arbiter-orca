@@ -49,6 +49,8 @@ import {
 } from './arbiter-workspace-drag'
 import { ArbiterAggregateProjectSection } from './ArbiterAggregateProjectSection'
 
+const EMPTY_WORKSPACE_STATUSES = [] as const
+
 export function ArbiterSidebarShell(): React.JSX.Element {
   const t = useTranslate()
   const [collapsed, setCollapsed] = useState(() => readStoredKeySet(ARBITER_COLLAPSED_PROJECTS_KEY))
@@ -84,10 +86,16 @@ export function ArbiterSidebarShell(): React.JSX.Element {
   const scope = useCurrentWindowProjectScope()
   const { filterState: filters, hasFilters, clearFilters } = useSidebarWorktreeFilters()
   const filterState = useMemo(() => getWindowSidebarFilters(filters, scope), [filters, scope])
+  const { sortedIds } = useSidebarWorktreeSortOrder({
+    repoMap,
+    sortBy,
+    groupBy: 'repo',
+    workspaceStatuses: EMPTY_WORKSPACE_STATUSES
+  })
   const { visibleWorktrees } = useVisibleSidebarWorktrees({
     filterState,
     sortBy,
-    sortedIds: useSidebarWorktreeSortOrder({ repoMap, sortBy }),
+    sortedIds,
     repoMap,
     worktreeLineageById,
     defaultHostId,

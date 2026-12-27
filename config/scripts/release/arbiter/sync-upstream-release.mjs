@@ -8,9 +8,9 @@ import {
   fetchUpstreamReleasesCovering,
   formatUpstreamSection,
   githubJson,
-  isUpstreamReleaseIncluded,
   parseDesktopStableTag,
   resolveForkUpstreamBase,
+  resolveIncludedUpstreamSha,
   resolveSyncedUpstreamVersion,
   sortReleasesDesc
 } from './resolve-arbiter-release.mjs'
@@ -216,10 +216,16 @@ async function runDetect() {
     )
     const current = await resolveSyncedUpstreamVersion(forkRepo, upstreamRepo, mainSha, token)
 
-    if (
-      baseSha &&
-      (await isUpstreamReleaseIncluded(upstreamRepo, baseSha, baseTimeMs, target.tag, token))
-    ) {
+    const includedSha = await resolveIncludedUpstreamSha({
+      forkRepo,
+      upstreamRepo,
+      sha: mainSha,
+      baseSha,
+      baseTimeMs,
+      tag: target.tag,
+      token
+    })
+    if (includedSha) {
       writeOutputs({
         action: 'noop',
         reason: 'already_synced',
@@ -252,10 +258,16 @@ async function runDetect() {
   )
   const current = await resolveSyncedUpstreamVersion(forkRepo, upstreamRepo, mainSha, token)
 
-  if (
-    baseSha &&
-    (await isUpstreamReleaseIncluded(upstreamRepo, baseSha, baseTimeMs, target.tag, token))
-  ) {
+  const includedSha = await resolveIncludedUpstreamSha({
+    forkRepo,
+    upstreamRepo,
+    sha: mainSha,
+    baseSha,
+    baseTimeMs,
+    tag: target.tag,
+    token
+  })
+  if (includedSha) {
     writeOutputs({
       action: 'noop',
       reason: 'already_synced',

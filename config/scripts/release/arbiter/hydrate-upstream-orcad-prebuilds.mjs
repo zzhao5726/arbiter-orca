@@ -28,6 +28,8 @@ import {
   ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
   ORCAD_WINDOWS_REGISTRY_FILENAME,
   ORCAD_WINDOWS_SECURITY_FILENAME,
+  ORCAD_WORKTREE_COW_CLONE_FILENAME,
+  ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
   isOrcadExecutableArtifact,
   orcadNodePtySlotFiles
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -39,7 +41,8 @@ import {
   mergeManifest,
   sha256Of,
   slotNeedsProviderExec,
-  slotNeedsTerminalHost
+  slotNeedsTerminalHost,
+  slotNeedsWorktreeCowClone
 } from '../../orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '../../../..')
@@ -135,6 +138,13 @@ function hydrateFromTargetsDir(targetsDir, workRoot) {
       const dst = join(slotDstDir, ...ORCAD_TERMINAL_HOST_SLOT_FILE.split('/'))
       copyArtifact(src, dst, true)
       files[ORCAD_TERMINAL_HOST_SLOT_FILE] = sha256Of(dst)
+    }
+
+    if (slotNeedsWorktreeCowClone(slot)) {
+      const src = join(slotSrcDir, ...ORCAD_WORKTREE_COW_CLONE_FILENAME.split('/'))
+      const dst = join(slotDstDir, ...ORCAD_WORKTREE_COW_CLONE_SLOT_FILE.split('/'))
+      copyArtifact(src, dst, true)
+      files[ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] = sha256Of(dst)
     }
 
     if (isCompatSlot(slot)) {

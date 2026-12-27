@@ -148,32 +148,51 @@ function commitSubject(entry) {
     .trim()
 }
 
-async function isUpstreamReleaseIncluded(upstreamRepo, baseSha, baseTimeMs, tag, token) {
+async function resolveIncludedUpstreamSha({
+  forkRepo,
+  upstreamRepo,
+  sha,
+  baseSha,
+  baseTimeMs,
+  tag,
+  token
+}) {
+  const upstreamOwner = upstreamRepo.split('/')[0]
+  // The fork may contain a release tag from a branch that has not landed on upstream main.
+  const tagComparison = await githubJson(
+    `https://api.github.com/repos/${forkRepo}/compare/${encodeURIComponent(`${upstreamOwner}:${tag}`)}...${encodeURIComponent(sha)}?per_page=1`,
+    token
+  )
+  if (tagComparison.status === 'identical' || tagComparison.status === 'ahead') {
+    return tagComparison.base_commit.sha
+  }
+  if (!baseSha) {
+    return ''
+  }
+
   const url = `https://api.github.com/repos/${upstreamRepo}/compare/${encodeURIComponent(baseSha)}...${encodeURIComponent(tag)}`
   const data = await githubJson(url, token)
   const status = data?.status
   if (status === 'identical' || status === 'behind') {
-    return true
+    return baseSha
   }
   const commits = Array.isArray(data?.commits) ? data.commits : []
   if (status === 'ahead') {
-    return commits.length === 1 && RELEASE_COMMIT_RE.test(commitSubject(commits[0]))
+    return commits.length === 1 && RELEASE_COMMIT_RE.test(commitSubject(commits[0])) ? baseSha : ''
   }
-  if (status !== 'diverged') {
-    return false
-  }
-  if (!Number.isFinite(baseTimeMs)) {
-    return false
+  if (status !== 'diverged' || !Number.isFinite(baseTimeMs)) {
+    return ''
   }
   const relevant = commits.filter((entry) => {
     const subject = commitSubject(entry)
     return !RELEASE_COMMIT_RE.test(subject) && !REVERT_COMMIT_RE.test(subject)
   })
-  return relevant.every((entry) => {
+  const hasNoNewCommits = relevant.every((entry) => {
     const authorDate = entry?.commit?.author?.date
     const authorMs = authorDate ? Date.parse(authorDate) : Number.NaN
     return Number.isNaN(authorMs) || authorMs <= baseTimeMs
   })
+  return hasNoNewCommits ? baseSha : ''
 }
 
 async function resolveSyncedUpstreamVersion(forkRepo, upstreamRepo, sha, token, cachedReleases) {
@@ -199,8 +218,17 @@ async function resolveSyncedUpstreamVersion(forkRepo, upstreamRepo, sha, token, 
         continue
       }
       checkedTags.add(rel.tag)
-      if (await isUpstreamReleaseIncluded(upstreamRepo, baseSha, baseTimeMs, rel.tag, token)) {
-        return { upstreamVersion: rel.core, upstreamSha: baseSha, releases: sorted }
+      const upstreamSha = await resolveIncludedUpstreamSha({
+        forkRepo,
+        upstreamRepo,
+        sha,
+        baseSha,
+        baseTimeMs,
+        tag: rel.tag,
+        token
+      })
+      if (upstreamSha) {
+        return { upstreamVersion: rel.core, upstreamSha, releases: sorted }
       }
     }
     if (isLastPage) {
@@ -510,9 +538,9 @@ export {
   fetchUpstreamReleasesCovering,
   formatUpstreamSection,
   githubJson,
-  isUpstreamReleaseIncluded,
   parseDesktopStableTag,
   resolveForkUpstreamBase,
+  resolveIncludedUpstreamSha,
   resolveSyncedUpstreamVersion,
   sortReleasesDesc
 }

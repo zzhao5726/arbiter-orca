@@ -100,7 +100,7 @@ export async function getRuntimeGitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.diff',
       {
@@ -132,7 +132,7 @@ export async function getRuntimeGitBranchCompare(
       admissionTier
     })
   }
-  return callRuntimeRpc<GitBranchCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.branchCompare',
     {
@@ -156,7 +156,7 @@ export async function getRuntimeGitCommitCompare(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitCommitCompareResult>(
+  return callRuntimeRpc(
     target,
     'git.commitCompare',
     // Only opening a commit asks, a user act; the local twin is ungated.
@@ -189,7 +189,7 @@ export async function getRuntimeGitBranchDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.branchDiff',
       {
@@ -233,7 +233,7 @@ export async function getRuntimeGitCommitDiff(
     )
   }
   return orTooLargeForConnection(
-    callRuntimeRpc<GitDiffResult>(
+    callRuntimeRpc(
       target,
       'git.commitDiff',
       {

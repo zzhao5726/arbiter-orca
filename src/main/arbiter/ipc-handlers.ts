@@ -9,9 +9,9 @@ import type { Repo } from '../../shared/repository/repo-types'
 import { composeWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { workspaceMetadataSetRow } from '../../shared/worktree/metadata/workspace-metadata-set'
-import { getStoreAllowedRootsCache } from '../ipc/filesystem/access/allowed-roots-cache'
-import { registerWorktreeRootsForRepo } from '../ipc/worktrees/removal/registered-worktree-roots-cache'
-import { notifyWorktreesChanged } from '../ipc/worktrees/worktree-change-notifications'
+import { getStoreAllowedRootsCache } from '../filesystem/access/allowed-roots-cache'
+import { registerWorktreeRootsForRepo } from '../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { notifyWorktreesChanged } from '../workspaces/catalog/worktree-change-notifications'
 import { readAllWorktreeMetaForRepo } from '../persistence/host-qualified-worktree-meta'
 import type { Store } from '../persistence/loading-store/store'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
@@ -69,7 +69,7 @@ export function notifyArbiterChange(
         kind: 'set',
         domain: 'workspaceMetadata',
         hostId: LOCAL,
-        ...store.advanceWorkspaceMetadataCursor(),
+        ...store.parts.scheduling.advanceWorkspaceMetadataCursor(),
         id: composeWorktreeHostIdentity(LOCAL, worktreeId),
         repoId: repo.id,
         worktreeId,

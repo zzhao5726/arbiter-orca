@@ -15,7 +15,7 @@ import {
   getFolderWorkspaceInstanceId,
   getFolderWorkspaceRootId,
   mergeFolderWorkspace
-} from '../ipc/worktrees/folder-workspace-model'
+} from '../workspaces/catalog/folder-workspace-model'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
 import { getArbiterStore } from './arbiter-workspace-store'
 import { scanSourceRepos } from './source-repo-scanner'

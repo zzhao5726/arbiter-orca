@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { getWindowSidebarFilters } from '@/components/sidebar/worktree-list/controls/sidebar-filter-actions'
+import { getWindowSidebarFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { useAgentSendTargetWorktreeId } from '@/components/sidebar/worktree-list/listing/use-agent-send-target'
 import { useSidebarWorktreeFilters } from '@/components/sidebar/worktree-list/listing/use-filters'
 import { switchSortToManualAfterDrop } from '@/components/sidebar/worktree-list/listing/manual-sort-switch-toast'

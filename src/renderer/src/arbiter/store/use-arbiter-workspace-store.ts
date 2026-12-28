@@ -1,6 +1,11 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
-import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ArbiterAggregateProject, ArbiterSnapshot } from '../../../../shared/arbiter/types'
@@ -13,7 +18,8 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import {
-  arbiterWorkspaceClient,
+  importArbiterRootPath,
+  readArbiterSnapshot,
   subscribeArbiterWorkspacesChanged
 } from '../runtime/arbiter-workspace-client'
 
@@ -26,16 +32,23 @@ type HostStore = {
 const stores = new Map<ExecutionHostId, HostStore>()
 let stop: (() => void) | undefined
 
-export function useArbiterCatalogHostId(): ExecutionHostId {
-  return useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
-    const paired = getPairedWebClientEnvironmentId({ runtimeEnvironments })
-    return paired ? toRuntimeExecutionHostId(paired) : LOCAL_EXECUTION_HOST_ID
-  })
+function catalogHostId(runtimeEnvironments: readonly { id: string }[]): ExecutionHostId {
+  const paired = getPairedWebClientEnvironmentId({ runtimeEnvironments })
+  return paired ? toRuntimeExecutionHostId(paired) : LOCAL_EXECUTION_HOST_ID
 }
 
-export function useArbiterHostId(): ExecutionHostId {
-  const project = useCurrentWindowProjectClaim()
-  const catalogHost = useArbiterCatalogHostId()
+export function useArbiterCatalogHostId(): ExecutionHostId {
+  return useAppStoreKey('runtimeEnvironments', catalogHostId)
+}
+
+export function useArbiterHostLabel(hostId: ExecutionHostId): string {
+  const t = useTranslate()
+  return useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    selectExecutionHostDisplayLabel(state, hostId, { t })
+  )
+}
+
+export function useArbiterAddProjectHostId(): ExecutionHostId | null {
   return useAppStoreFields(
     [
       'visibleWorkspaceHostIds',
@@ -56,10 +69,11 @@ export function useArbiterHostId(): ExecutionHostId {
           active = getRepoExecutionHostId(matches[0])
         }
       }
-      const owner = active ?? catalogHost
-      const host =
-        project?.hostId ?? (visible?.length && !visible.includes(owner) ? visible[0] : owner)
-      return host === LOCAL_EXECUTION_HOST_ID ? catalogHost : host
+      if (visible?.length) {
+        return active && visible.includes(active) ? active : visible[0]
+      }
+      // 未筛选且当前为本地时，保留原生的默认 WSL 和焦点主机选择。
+      return active && active !== LOCAL_EXECUTION_HOST_ID ? active : null
     }
   )
 }
@@ -95,16 +109,24 @@ export async function isArbiterSidebarEnabledForHost(
   if (!hostId || hostId.startsWith('ssh:')) {
     return false
   }
-  const cached = getArbiterSnapshot(hostId)
-  if (cached) {
-    return cached.featureFlags.sidebarEnabled
+  const catalog = catalogHostId(useAppStore.getState().runtimeEnvironments)
+  const sidebar = getArbiterSnapshot(catalog) ?? (await readArbiterSnapshot(catalog))
+  if (!sidebar?.featureFlags.sidebarEnabled || catalog === hostId) {
+    return sidebar?.featureFlags.sidebarEnabled ?? false
   }
-  try {
-    const snapshot = await arbiterWorkspaceClient.getSnapshot({ executionHostId: hostId })
-    return snapshot.featureFlags.sidebarEnabled
-  } catch {
-    return false
+  const target = getArbiterSnapshot(hostId) ?? (await readArbiterSnapshot(hostId))
+  return target?.featureFlags.sidebarEnabled ?? false
+}
+
+export async function tryImportArbiterRootPath(
+  executionHostId: ExecutionHostId,
+  rootPath: string,
+  isCurrent: () => boolean
+): Promise<string | null> {
+  if (!(await isArbiterSidebarEnabledForHost(executionHostId)) || !isCurrent()) {
+    return null
   }
+  return importArbiterRootPath(executionHostId, rootPath, isCurrent)
 }
 
 function createStore(executionHostId: ExecutionHostId): HostStore {
@@ -119,7 +141,7 @@ function createStore(executionHostId: ExecutionHostId): HostStore {
     do {
       pending = false
       try {
-        const snapshot = await arbiterWorkspaceClient.getSnapshot({ executionHostId })
+        const snapshot = await readArbiterSnapshot(executionHostId, true)
         if (!pending && stores.get(executionHostId) === store) {
           store.snapshot = snapshot
           store.listeners.forEach((listener) => listener())
@@ -142,7 +164,8 @@ function createStore(executionHostId: ExecutionHostId): HostStore {
   return store
 }
 
-function subscribeHost(hostId: ExecutionHostId | null, listener: () => void): () => void {
+function subscribeHost(executionHostId: ExecutionHostId | null, listener: () => void): () => void {
+  const hostId = canonicalExecutionHostId(executionHostId)
   if (!hostId || hostId.startsWith('ssh:')) {
     return () => {}
   }
@@ -180,9 +203,11 @@ export function useArbiterProjectSnapshots(
 export function useArbiterWorkspaceStore(
   executionHostId: ExecutionHostId | null
 ): ArbiterSnapshot | null {
-  const hostId = canonicalExecutionHostId(executionHostId)
-  const subscribe = useCallback((listener: () => void) => subscribeHost(hostId, listener), [hostId])
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeHost(executionHostId, listener),
+    [executionHostId]
+  )
   return useSyncExternalStore(subscribe, () =>
-    hostId ? (stores.get(hostId)?.snapshot ?? null) : null
+    executionHostId ? getArbiterSnapshot(executionHostId) : null
   )
 }

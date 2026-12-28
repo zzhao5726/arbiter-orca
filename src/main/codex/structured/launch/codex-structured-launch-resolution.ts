@@ -228,7 +228,9 @@ export function codexStructuredLaunchPart(
       })
     }
     const linkedSkills = await basis.linkedSkills()
-    const baseDeveloperInstructions = await basis.instructions(linkedSkillsSection(linkedSkills, []))
+    const baseDeveloperInstructions = await basis.instructions(
+      linkedSkillsSection(linkedSkills, [])
+    )
     const developerInstructions =
       [baseDeveloperInstructions, basis.optionalInstructions?.()].filter(Boolean).join('\n\n') ||
       null

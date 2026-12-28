@@ -6,27 +6,27 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   arbiterWorkspaceClient,
   emitArbiterWorkspacesChanged
 } from '../runtime/arbiter-workspace-client'
-import { useArbiterHostId, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
+import {
+  useArbiterCatalogHostId,
+  useArbiterHostLabel,
+  useArbiterWorkspaceStore
+} from '../store/use-arbiter-workspace-store'
 
 export function ArbiterSidebarSettingsToggle(): React.JSX.Element {
-  const executionHostId = useArbiterHostId()
+  const executionHostId = useArbiterCatalogHostId()
   return <ArbiterHostToggle key={executionHostId} executionHostId={executionHostId} />
 }
 
-export function ArbiterSidebarMenuItem(): React.JSX.Element | null {
+export function ArbiterSidebarMenuItem(): React.JSX.Element {
   const t = useTranslate()
-  const executionHostId = useArbiterHostId()
+  const executionHostId = useArbiterCatalogHostId()
   const snapshot = useArbiterWorkspaceStore(executionHostId)
   const [saving, setSaving] = useState(false)
-  if (executionHostId.startsWith('ssh:')) {
-    return null
-  }
   const enabled = snapshot?.featureFlags.sidebarEnabled ?? false
   const disabled = saving || !snapshot
   const toggle = (): void => {
@@ -60,6 +60,7 @@ export function ArbiterHostToggle({
   toolbar?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const id = useId()
   const snapshot = useArbiterWorkspaceStore(executionHostId)
   const [saving, setSaving] = useState(false)
@@ -99,7 +100,7 @@ export function ArbiterHostToggle({
             : t(
                 'arbiter.sidebar.treeHint',
                 'Show workspaces, mounted subrepos, and sessions by project in the sidebar on {{host}}.',
-                { host: getTranslatedExecutionHostLabel(executionHostId, t) }
+                { host: hostLabel }
               )}
         </p>
       </div>

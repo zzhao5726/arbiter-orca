@@ -27,8 +27,12 @@ import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
-import { applyArbiterProjectSnapshot } from '../store/use-arbiter-workspace-store'
+import {
+  applyArbiterProjectSnapshot,
+  useArbiterHostLabel
+} from '../store/use-arbiter-workspace-store'
 import { ArbiterSpecHubSettingsSection } from './ArbiterSpecHubSettingsSection'
 
 type Props = {
@@ -51,6 +55,7 @@ export function ArbiterProjectSettingsDialog({
   onRemoveProject
 }: Props): React.JSX.Element {
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const slugPlaceholder = t('arbiter.config.slug', 'feature-{slug}-{change_id}')
   const [mode, setMode] = useState<SpecHubConfig['mode'] | 'off'>(project.specHub?.mode ?? 'off')
   const [path, setPath] = useState(project.specHub?.path ?? '')
@@ -102,14 +107,15 @@ export function ArbiterProjectSettingsDialog({
       return
     }
     setPickingPath(true)
-    try {
-      const picked = await window.api.shell.pickDirectory({ defaultPath: project.rootPath })
-      if (picked) {
-        applyPickedPath(picked)
-      }
-    } finally {
-      setPickingPath(false)
-    }
+    await runWithFinally(
+      async () => {
+        const picked = await window.api.shell.pickDirectory({ defaultPath: project.rootPath })
+        if (picked) {
+          applyPickedPath(picked)
+        }
+      },
+      () => setPickingPath(false)
+    )
   }
 
   async function save(): Promise<void> {
@@ -193,7 +199,7 @@ export function ArbiterProjectSettingsDialog({
               <DialogDescription className="break-all">
                 <span className="font-mono text-xs">
                   {t('arbiter.config.location', '{{host}} · {{path}}', {
-                    host: executionHostId,
+                    host: hostLabel,
                     path: project.rootPath
                   })}
                 </span>

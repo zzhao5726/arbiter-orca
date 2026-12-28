@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { appStoreActions } from '@/store/actions'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
@@ -53,13 +54,16 @@ export function ArbiterPhysicalWorkspaceSubRepos({
 
   async function handleSetPrimary(memberId: string): Promise<void> {
     setSettingPrimary(memberId)
-    try {
-      await client.setPrimaryRepo({ executionHostId, worktreeId: worktree.id, memberId })
-    } catch (error) {
-      toast.error(String(error))
-    } finally {
-      setSettingPrimary(null)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          await client.setPrimaryRepo({ executionHostId, worktreeId: worktree.id, memberId })
+        } catch (error) {
+          toast.error(String(error))
+        }
+      },
+      () => setSettingPrimary(null)
+    )
   }
 
   function openMember(checkoutPath: string): void {

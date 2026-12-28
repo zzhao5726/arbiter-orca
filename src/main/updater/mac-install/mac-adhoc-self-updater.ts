@@ -1,19 +1,18 @@
 import { app } from 'electron'
-import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { accessSync, constants, createWriteStream, existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { constants, createWriteStream } from 'node:fs'
+import { access, mkdir } from 'node:fs/promises'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { finished } from 'node:stream/promises'
-import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
+import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
 import { parse } from 'yaml'
+import { isFileMissing } from '#shared/errors/errno-code'
 import * as asar from '../../filesystem/asar-transparent-fs'
 import { getMainHttpClient } from '../../network/http-client'
 import { releaseSessionsForInstaller } from '../lifecycle/updater-installer-session-release'
 
-const execFileAsync = promisify(execFile)
 const DOWNLOAD_TIMEOUT_MS = 15 * 60 * 1000
 const PROGRESS_THROTTLE_MS = 200
 
@@ -75,17 +74,24 @@ export async function isMacAdhocSelfUpdateMode(): Promise<boolean> {
   return cachedAdhocSelfUpdateMode
 }
 
-function assertMacAppBundleWritable(targetApp: string): void {
+function nullIfFileMissing<T>(operation: Promise<T>): Promise<T | null> {
+  return operation.catch((error: unknown) => {
+    if (isFileMissing(error)) {
+      return null
+    }
+    throw error
+  })
+}
+
+async function assertMacAppBundleWritable(targetApp: string): Promise<void> {
   if (targetApp.startsWith('/Volumes/')) {
     throw new Error('无法在挂载的 DMG 镜像中直接更新，请先移至 /Applications 目录。')
   }
   try {
-    accessSync(dirname(targetApp), constants.W_OK)
-    if (existsSync(targetApp)) {
-      accessSync(targetApp, constants.W_OK)
-    }
-  } catch {
-    throw new Error(`当前应用目录不可写（${targetApp}），请退出后使用安装包更新。`)
+    await access(dirname(targetApp), constants.W_OK)
+    await nullIfFileMissing(access(targetApp, constants.W_OK))
+  } catch (cause) {
+    throw new Error(`当前应用目录不可写（${targetApp}），请退出后使用安装包更新。`, { cause })
   }
 }
 
@@ -102,16 +108,28 @@ async function ensureBundleInsideRoot(
   if (srcReal !== rootReal && !srcReal.startsWith(`${rootReal}${sep}`)) {
     throw new Error(`Extracted bundle escapes staging root: ${srcReal}`)
   }
-  if (!existsSync(targetApp)) {
+  const targetReal = await nullIfFileMissing(asar.realpath(targetApp))
+  if (targetReal === null) {
     return
   }
-  const targetReal = await asar.realpath(targetApp)
   const overlaps =
     srcReal === targetReal ||
     srcReal.startsWith(`${targetReal}${sep}`) ||
     targetReal.startsWith(`${srcReal}${sep}`)
   if (overlaps) {
     throw new Error(`Extracted bundle overlaps target: ${targetReal}`)
+  }
+}
+
+async function runDitto(args: string[]): Promise<void> {
+  const result = await runProcess({ program: 'ditto', args, timeoutMs: null })
+  if (result.code !== 0) {
+    throw new Error(
+      `ditto failed (${result.signal ?? result.code}): ${result.stderr || result.stdout}`,
+      {
+        cause: result
+      }
+    )
   }
 }
 
@@ -238,7 +256,7 @@ export async function downloadAndStageMacAdhocUpdate(options: {
   if (!targetApp) {
     throw new Error('无法定位当前 Orca.app 安装路径')
   }
-  assertMacAppBundleWritable(targetApp)
+  await assertMacAppBundleWritable(targetApp)
 
   const baseFeedUrl = options.feedUrl.replace(/\/+$/, '')
   const manifestRes = await getMainHttpClient().fetch(`${baseFeedUrl}/latest-mac.yml`, {
@@ -265,7 +283,7 @@ export async function downloadAndStageMacAdhocUpdate(options: {
   const extractDir = join(updateDir, 'extracted')
   await asar.rm(extractDir, { recursive: true, force: true })
   await mkdir(extractDir, { recursive: true })
-  await execFileAsync('ditto', ['-x', '-k', zipPath, extractDir])
+  await runDitto(['-x', '-k', zipPath, extractDir])
 
   const srcApp = await findAppBundleInDir(extractDir, basename(targetApp))
   if (!srcApp) {
@@ -281,28 +299,30 @@ export async function finishMacAdhocInstall(
   relaunch: boolean,
   onCommit: () => void
 ): Promise<void> {
-  assertMacAppBundleWritable(staged.targetApp)
+  await assertMacAppBundleWritable(staged.targetApp)
   await ensureBundleInsideRoot(staged.srcApp, staged.extractDir, staged.targetApp)
 
   const backupApp = `${staged.targetApp}.old`
   await asar.rm(backupApp, { recursive: true, force: true })
-  if (existsSync(staged.targetApp)) {
-    await asar.rename(staged.targetApp, backupApp)
-  }
+  const backupCreated = (await nullIfFileMissing(asar.rename(staged.targetApp, backupApp))) !== null
 
   try {
-    await execFileAsync('ditto', [staged.srcApp, staged.targetApp])
+    await runDitto([staged.srcApp, staged.targetApp])
   } catch (error) {
     await asar.rm(staged.targetApp, { recursive: true, force: true }).catch(() => {})
-    if (existsSync(backupApp)) {
+    if (backupCreated) {
       await asar.rename(backupApp, staged.targetApp).catch(() => {})
     }
     throw error
   }
 
   await asar.rm(backupApp, { recursive: true, force: true }).catch(() => {})
-  await execFileAsync('xattr', ['-dr', 'com.apple.quarantine', staged.targetApp]).catch(() => {})
-  await execFileAsync('touch', [staged.targetApp]).catch(() => {})
+  await runProcess({
+    program: 'xattr',
+    args: ['-dr', 'com.apple.quarantine', staged.targetApp],
+    timeoutMs: null
+  }).catch(() => {})
+  await runProcess({ program: 'touch', args: [staged.targetApp], timeoutMs: null }).catch(() => {})
   await asar.rm(staged.updateDir, { recursive: true, force: true }).catch(() => {})
 
   releaseSessionsForInstaller()
@@ -312,9 +332,9 @@ export async function finishMacAdhocInstall(
     delete env.ELECTRON_RUN_AS_NODE
     delete env.ORCA_BACKGROUND_LAUNCH
     delete env.NODE_OPTIONS
-    spawn('sh', ['-c', 'sleep 0.6 && open -n "$1"', 'arbiter-relaunch', staged.targetApp], {
-      detached: true,
-      stdio: 'ignore',
+    spawnDetachedWithoutInheritance({
+      program: 'sh',
+      args: ['-c', 'sleep 0.6 && open -n "$1"', 'arbiter-relaunch', staged.targetApp],
       env
     }).unref()
   }

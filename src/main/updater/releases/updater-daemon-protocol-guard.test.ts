@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
 
 const { mainHttpFetchMock, netRequestMock } = vi.hoisted(() => ({
   mainHttpFetchMock: vi.fn(),
@@ -13,7 +14,7 @@ vi.mock('../../network/http-client', () => ({
 
 const ORIGINAL_PLATFORM = process.platform
 const ORIGINAL_ARCH = process.arch
-const RELEASES = 'https://github.com/stablyai/orca/releases'
+const RELEASES = `https://github.com/${MAIN_RELEASE_REPO}/releases`
 const HOURLY = '1.4.281-hourly.202611281800'
 
 const LEGS = [

@@ -25,7 +25,10 @@ export type RuntimeFileCommandHost = {
     request: NativeChatMediaPathRequest
   ): Promise<NativeChatMediaPathResolution>
   // executionHostId distinguishes runtime/local hosts; connectionId cannot. See runtime-git/file-command-target.
-  resolveRuntimeGitTarget(selector: string, taskFolderWorktreeId?: string): Promise<RuntimeGitTarget>
+  resolveRuntimeGitTarget(
+    selector: string,
+    taskFolderWorktreeId?: string
+  ): Promise<RuntimeGitTarget>
   openFile(
     worktreeId: string,
     filePath: string,

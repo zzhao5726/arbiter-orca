@@ -10,7 +10,6 @@ import { useSidebarCycleOrigin } from '@/components/sidebar/worktree-list/naviga
 import { useSidebarWorktreeSelection } from '@/components/sidebar/worktree-list/navigation/use-selection'
 import { getWorktreeOptionId } from '@/components/sidebar/worktree-list/rows/option-dom'
 import { useWorktreeViewportKeyboardNavigation } from '@/components/sidebar/worktree-list/viewport/use-keyboard-navigation'
-import type { VirtualizedWorktreeViewportProps } from '@/components/sidebar/worktree-list/viewport/viewport-props'
 import { Button } from '@/components/ui/button'
 import { findAmbiguousWorktreeIds } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
@@ -47,6 +46,7 @@ import {
   visibleArbiterSectionRows,
   type ArbiterWorkspaceDragGroup
 } from './arbiter-workspace-drag'
+import { ArbiterSidebarEmptyState } from './ArbiterSidebarEmptyState'
 import { ArbiterAggregateProjectSection } from './ArbiterAggregateProjectSection'
 
 const EMPTY_WORKSPACE_STATUSES = [] as const
@@ -255,31 +255,18 @@ export function ArbiterSidebarShell(): React.JSX.Element {
   const markDirectScrollInput = useCallback(() => {
     reveal.current = true
   }, [])
-  const keyboardProps: Pick<
-    VirtualizedWorktreeViewportProps,
-    | 'rows'
-    | 'pinnedDisplayPolicy'
-    | 'repoMap'
-    | 'activeWorktreeId'
-    | 'activeWorkspaceExecutionHostId'
-    | 'focusedWorktree'
-    | 'focusedWorkspaceExecutionHostId'
-    | 'selectedWorktrees'
-    | 'onKeyboardSelect'
-  > = {
-    rows,
-    pinnedDisplayPolicy: 'single-location',
-    repoMap,
-    activeWorktreeId: origin.worktreeId,
-    activeWorkspaceExecutionHostId: origin.executionHostId,
-    focusedWorktree: selection.focusedWorktree,
-    focusedWorkspaceExecutionHostId: selection.focusedWorkspaceExecutionHostId,
-    selectedWorktrees: selection.selectedWorktrees.filter((item) => !item.isMainWorktree),
-    onKeyboardSelect: selection.selectWorktree
-  }
   const { containerProps, keyboardPreview } = useWorktreeViewportKeyboardNavigation({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook and neighbor prewarm only read the navigation fields above.
-    props: keyboardProps as VirtualizedWorktreeViewportProps,
+    props: {
+      rows,
+      pinnedDisplayPolicy: 'single-location',
+      repoMap,
+      activeWorktreeId: origin.worktreeId,
+      activeWorkspaceExecutionHostId: origin.executionHostId,
+      focusedWorktree: selection.focusedWorktree,
+      focusedWorkspaceExecutionHostId: selection.focusedWorkspaceExecutionHostId,
+      selectedWorktrees: selection.selectedWorktrees.filter((item) => !item.isMainWorktree),
+      onKeyboardSelect: selection.selectWorktree
+    },
     scrollRef,
     markDirectScrollInput
   })
@@ -297,6 +284,16 @@ export function ArbiterSidebarShell(): React.JSX.Element {
       reveal.current = false
     }
   }, [activeId])
+
+  if (!sections.length) {
+    return (
+      <ArbiterSidebarEmptyState
+        hasFilters={hasFilters}
+        onClearFilters={clearFilters}
+        projectWindowScope={scope}
+      />
+    )
+  }
 
   return (
     <div data-worktree-sidebar-container className="flex min-h-0 flex-1 flex-col">

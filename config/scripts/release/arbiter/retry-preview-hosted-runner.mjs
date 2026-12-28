@@ -487,10 +487,11 @@ async function runMergeRelease() {
       `https://api.github.com/repos/${repo}/compare/main...${encodeRefPath(branch)}`,
       token
     )
-    if ((branchCompare?.ahead_by ?? 0) === 0) {
-      if (await deleteBranchIgnoreMissing(repo, token, branch)) {
-        deletedBranches.push(branch)
-      }
+    if (
+      (branchCompare?.ahead_by ?? 0) === 0 &&
+      (await deleteBranchIgnoreMissing(repo, token, branch))
+    ) {
+      deletedBranches.push(branch)
     }
   }
 

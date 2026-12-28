@@ -71,5 +71,5 @@ it('diffs a Task Folder member checkout only for the workspace that records it',
     originalContent: 'a\nb\nc\n',
     modifiedContent: 'a\nB\nc\n'
   })
-  await expect(diff('other-ws')).rejects.toThrow('Access denied')
+  await expect(diff('other-ws')).rejects.toThrow('Companion repository not found in this workspace')
 })

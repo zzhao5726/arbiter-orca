@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import {
+  canonicalExecutionHostId,
   getSettingsFocusedExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -98,15 +99,20 @@ export function useAddRepoHostSelection({
     focusedHost,
     isWindowsDesktopClient()
   )
-  const openTargetHostId = addRepoOpenTargetHostId({
-    preferredHost,
-    defaultHost,
-    defaultWslHost,
-    focusedHost,
-    pairedWebRuntimeHost,
-    selectableHosts: selectableHostOptions,
-    isWebClient
-  })
+  const requested = canonicalExecutionHostId(preferredHostId ?? defaultHostId)
+  // 主机列表可能还在加载，保留目标主机，等它可用后再允许操作。
+  const openTargetHostId =
+    requested && requested !== LOCAL_EXECUTION_HOST_ID
+      ? requested
+      : addRepoOpenTargetHostId({
+          preferredHost,
+          defaultHost,
+          defaultWslHost,
+          focusedHost,
+          pairedWebRuntimeHost,
+          selectableHosts: selectableHostOptions,
+          isWebClient
+        })
   // Seeded once per open: a WSL host that comes up later does not move a selection the user may be using.
   const activeOpenToken = isOpen ? (openKey ?? 'open') : null
   const [lastOpenToken, setLastOpenToken] = useState<number | string | null>(activeOpenToken)
@@ -132,9 +138,9 @@ export function useAddRepoHostSelection({
   const requestedHostSelectable = requestedHost ? canSelectAddRepoHost(requestedHost) : false
   // A connecting, unavailable remote, or unmerged SSH target must block actions rather than silently select this computer.
   const requestedHostPending =
-    requestedHost !== undefined &&
     !requestedHostSelectable &&
-    (requestedHost.id !== LOCAL_EXECUTION_HOST_ID || (requestedHost.aliasHostIds?.length ?? 0) > 0)
+    (selectedAddProjectHostId !== LOCAL_EXECUTION_HOST_ID ||
+      (requestedHost?.aliasHostIds?.length ?? 0) > 0)
   const selectedHost = requestedHostSelectable
     ? requestedHost
     : requestedHostPending
@@ -146,7 +152,9 @@ export function useAddRepoHostSelection({
         selectableHostOptions.find((host) => canSelectAddRepoHost(host)))
   const selectedHostId =
     selectedHost?.id ?? (isWebClient || requestedHostPending ? null : LOCAL_EXECUTION_HOST_ID)
-  const displayedHostId = requestedHostPending ? (requestedHost?.id ?? null) : selectedHostId
+  const displayedHostId = requestedHostPending
+    ? (requestedHost?.id ?? selectedAddProjectHostId)
+    : selectedHostId
   const selectedParsedHost = parseExecutionHostId(selectedHostId)
 
   const handleSelectAddProjectHost = useCallback(

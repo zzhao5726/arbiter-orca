@@ -35,7 +35,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     appStoreActions
   const repoCount = useAppStoreKey('repos', (repos) => repos.length)
   const settings = useAppStoreKey('settings')
-  const [step, setStep] = useAddRepoEntryStepState(isOpen, modalPaths.entryRequest)
+  const [requestedStep, setStep] = useAddRepoEntryStepState(isOpen, modalPaths.entryRequest)
   const [isAdding, setIsAdding] = useState(false)
   const [addProjectBusyLabel, setAddProjectBusyLabel] = useState<string | null>(null)
   const hostSelection = useAddRepoHostSelection({
@@ -45,6 +45,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     defaultHostId: hosted?.defaultHostId ?? null,
     openKey: modalPaths.entryRequest?.id ?? null
   })
+  const step = hostSelection.selectedHostId ? requestedStep : 'add'
   const admission = useAddRepoHostedController(hosted, hostSelection.selectedHostId, step)
   const { closeModal, closeForFolderHandoff, folderHandoff } = admission
   const completeGitRepoAdd = useCompleteGitRepoAdd(admission)
@@ -291,13 +292,10 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   }
 
   const arbiterAdmission = useAddRepoArbiterAdmission({
-    hostSelection,
-    serverPath,
+    selectedHost: hostSelection.selectedParsedHost,
     setIsAdding,
     setAddProjectBusyLabel,
-    onWindowsDriveRefusal: windowsDrive.showRefusal,
     closeModal,
-    resetState,
     handleBrowse,
     clearPrefilledServerPath,
     setStep,

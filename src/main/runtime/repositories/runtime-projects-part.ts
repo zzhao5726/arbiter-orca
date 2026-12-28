@@ -69,7 +69,8 @@ export class RuntimeProjectsPart implements RuntimeProjects {
       ),
     forgetTerminalTopology: (repoId) => this.deps.records.topologyRevisionByRepo.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
-    notifyArbiterWorkspacesChanged: (payload) => this.deps.events.notifyArbiterWorkspacesChanged(payload),
+    notifyArbiterWorkspacesChanged: (payload) =>
+      this.deps.events.notifyArbiterWorkspacesChanged(payload),
     notifyWorktreesChanged: (repoId, options) =>
       this.deps.events.notifyWorktreesChanged(repoId, options)
   })

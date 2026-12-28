@@ -82,7 +82,7 @@ export function useAddRepoWslHostPaths({
     }
     const linuxPath = await pickWslHostFolder(access, {
       readHome: async () =>
-        (await browseRuntimeServerDirectory(host.environmentId, '~')).resolvedPath,
+        (await browseRuntimeServerDirectory(host.environmentId, '~', { wake: true })).resolvedPath,
       pickDirectory: (args) => window.api.shell.pickDirectory(args),
       onWindowsDriveRefusal
     })

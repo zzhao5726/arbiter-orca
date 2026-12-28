@@ -6,7 +6,7 @@ import { DEFAULT_BRANCH_TEMPLATE } from '../../shared/arbiter/branch-template'
 import type { ArbiterParams, ArbiterResults } from '../../shared/arbiter/ipc-contract'
 import type { ArbiterAggregateProject } from '../../shared/arbiter/types'
 import { LOCAL_EXECUTION_HOST_ID as LOCAL } from '../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForLocalPlatform } from '../../shared/file-access/cross-platform-path'
 import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import { getProjectHostSetupWorktreeMeta } from '../../shared/project/host-setup/project-host-setup-lookup'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -38,6 +38,15 @@ export async function directory(path: string): Promise<string> {
   return canonical
 }
 
+export async function matchesAggregateRoot(repoPath: string, rootPath: string): Promise<boolean> {
+  // 只解析仓库当前路径，保留导入时记录的真实目录以识别链接改指。
+  const actual = stripWin32LongPathPrefix(await realpath(repoPath))
+  return (
+    normalizeRuntimePathForLocalPlatform(actual, process.platform) ===
+    normalizeRuntimePathForLocalPlatform(stripWin32LongPathPrefix(rootPath), process.platform)
+  )
+}
+
 export async function importAggregateRoot(
   ctx: ArbiterContext,
   params: ArbiterParams['importAggregateRoot'],
@@ -58,10 +67,7 @@ export async function importAggregateRoot(
   const repo = await ctx.runtime.addRepo(rootPath, 'folder', LOCAL, params.displayName, {
     preserveExistingKind: true
   })
-  if (
-    repo.kind !== 'folder' ||
-    normalizeRuntimePathForComparison(repo.path) !== normalizeRuntimePathForComparison(rootPath)
-  ) {
+  if (repo.kind !== 'folder' || !(await matchesAggregateRoot(repo.path, rootPath))) {
     throw new Error('已有项目与聚合根路径或类型不一致')
   }
   return withWorktreeMutex(LOCAL, repo.id, async () => {

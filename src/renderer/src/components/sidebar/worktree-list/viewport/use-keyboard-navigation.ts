@@ -17,7 +17,18 @@ import {
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 
 export function useWorktreeViewportKeyboardNavigation(args: {
-  props: VirtualizedWorktreeViewportProps
+  props: Pick<
+    VirtualizedWorktreeViewportProps,
+    | 'rows'
+    | 'pinnedDisplayPolicy'
+    | 'repoMap'
+    | 'activeWorktreeId'
+    | 'activeWorkspaceExecutionHostId'
+    | 'focusedWorktree'
+    | 'focusedWorkspaceExecutionHostId'
+    | 'selectedWorktrees'
+    | 'onKeyboardSelect'
+  >
   scrollRef: React.RefObject<HTMLDivElement | null>
   markDirectScrollInput: () => void
 }) {

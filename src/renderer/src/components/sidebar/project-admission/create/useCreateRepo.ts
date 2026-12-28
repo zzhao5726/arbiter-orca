@@ -1,7 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { importArbiterRootPath } from '@/arbiter/runtime/arbiter-workspace-client'
-import { isArbiterSidebarEnabledForHost } from '@/arbiter/store/use-arbiter-workspace-store'
+import { tryImportArbiterRootPath } from '@/arbiter/store/use-arbiter-workspace-store'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -12,6 +11,7 @@ import { repoCreateErrorText } from './repo-create-error-copy'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-store-upsert'
+import { getProjectWorktreesForHost } from '../completion/project-added-default-checkout'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   resolveAddRepoRuntimeTarget,
@@ -199,31 +199,36 @@ export function useCreateRepo(
           await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
         } else {
           const targetHostId = ownerOptions.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-          if (await isArbiterSidebarEnabledForHost(targetHostId)) {
-            await importArbiterRootPath(targetHostId, repo.path)
+          const imported = await tryImportArbiterRootPath(targetHostId, repo.path, isCurrent).catch(
+            (error: unknown) => {
+              if (isCurrent()) {
+                toast.warning(
+                  translate(
+                    'arbiter.sidebar.folderImportFailed',
+                    'Folder added. Arbiter could not finish the import.'
+                  ),
+                  { description: extractIpcErrorMessage(error, String(error)) }
+                )
+              }
+              return null
+            }
+          )
+          if (!isCurrent()) {
+            return
+          }
+          if (!imported) {
+            await fetchWorktrees(repo.id, { executionHostId: targetHostId })
             if (!isCurrent()) {
               return
             }
-          } else {
-            await (ownerOptions.executionHostId
-              ? fetchWorktrees(repo.id, {
-                  executionHostId: ownerOptions.executionHostId
-                })
-              : fetchWorktrees(repo.id))
-            if (!isCurrent()) {
-              return
-            }
-            const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
-              (worktree) =>
-                ownerOptions.executionHostId === undefined ||
-                worktree.hostId === ownerOptions.executionHostId
+            const [folderWorktree] = getProjectWorktreesForHost(
+              selectWorktreesByRepo(useAppStore.getState())[repo.id] ?? [],
+              targetHostId
             )
             if (folderWorktree && !folderHandoff) {
               activateAndRevealWorktree(folderWorktree.id, {
                 sidebarRevealBehavior: 'auto',
-                ...(ownerOptions.executionHostId
-                  ? { executionHostId: ownerOptions.executionHostId }
-                  : {})
+                executionHostId: targetHostId
               })
             }
           }

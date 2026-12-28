@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { tryImportArbiterRootPath } from '@/arbiter/store/use-arbiter-workspace-store'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -113,12 +114,10 @@ export function useAddRepoServerPathFlow({
 
   const handleAddServerPath = useCallback(
     async (kind: 'git' | 'folder'): Promise<void> => {
-      if (!serverPath.trim()) {
+      if (!serverPath.trim() || !activeRuntimeEnvironmentId) {
         return
       }
-      const hostId = activeRuntimeEnvironmentId
-        ? toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
-        : null
+      const hostId = toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
       const access = getWindowsPathAccess(hostId)
       const typedPath = withoutPastedWindowsPathWrapping(serverPath.trimStart())
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
@@ -147,6 +146,18 @@ export function useAddRepoServerPathFlow({
           const path = await withoutStrayTrailingSpaceOnHost(activeRuntimeEnvironmentId, hostPath)
           if (gen !== serverAddGenRef.current) {
             return
+          }
+          if (kind === 'folder') {
+            const isCurrent = (): boolean => gen === serverAddGenRef.current
+            const repoId = await tryImportArbiterRootPath(hostId, path, isCurrent)
+            if (!isCurrent()) {
+              return
+            }
+            if (repoId) {
+              closeModal()
+              await folderHandoff?.onProjectAdded(repoId, hostId)
+              return
+            }
           }
           if (kind === 'git') {
             const attemptId = createNestedRepoTelemetryAttemptId()

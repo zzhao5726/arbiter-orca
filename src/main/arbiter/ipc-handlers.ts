@@ -69,7 +69,7 @@ export function notifyArbiterChange(
         kind: 'set',
         domain: 'workspaceMetadata',
         hostId: LOCAL,
-        ...store.advanceWorkspaceMetadataCursor(),
+        ...store.parts.scheduling.advanceWorkspaceMetadataCursor(),
         id: composeWorktreeHostIdentity(LOCAL, worktreeId),
         repoId: repo.id,
         worktreeId,

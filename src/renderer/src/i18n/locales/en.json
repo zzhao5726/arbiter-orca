@@ -117,6 +117,7 @@
       "spaceName": "Group name",
       "spaceNamePlaceholder": "Enter a session group name",
       "create": "Create",
+      "creating": "Creating",
       "mounted": "Mounted subrepos",
       "mountedChip": "{{count}} repos",
       "mountedChipSingle": "1 repo",

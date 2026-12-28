@@ -18,7 +18,7 @@ import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorksp
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { useEnabledHost } from '@/arbiter/sidebar/ArbiterSidebarHosts'
 import { useArbiterAddProjectHostId } from '@/arbiter/store/use-arbiter-workspace-store'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({

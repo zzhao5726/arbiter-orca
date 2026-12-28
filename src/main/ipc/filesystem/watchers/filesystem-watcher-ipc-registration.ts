@@ -31,10 +31,8 @@ export function registerFilesystemWatcherHandlersOn(ipc: IpcHandleRegistrar): vo
       if (args.connectionId) {
         return undefined
       }
-      const { isArbiterAggregateRoot } = await import(
-        '../../../filesystem/access/filesystem-allowed-roots'
-      )
-      if (isArbiterAggregateRoot(args.worktreePath)) {
+      const allowedRoots = await import('../../../filesystem/access/filesystem-allowed-roots')
+      if (allowedRoots.isArbiterAggregateRoot(args.worktreePath)) {
         return 'unavailable'
       }
       // Reopen for post-shutdown attachment; older callers retain the retired generation.

@@ -11,7 +11,7 @@ import {
   useArbiterCatalogHostId,
   useArbiterWorkspaceStore
 } from '@/arbiter/store/use-arbiter-workspace-store'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 type AddRepoServerPathStartStepProps = {
   serverPath: string

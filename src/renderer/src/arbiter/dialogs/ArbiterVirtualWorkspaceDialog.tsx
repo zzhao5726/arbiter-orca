@@ -175,7 +175,12 @@ export function ArbiterVirtualWorkspaceDialog({
             {error ? <DialogError>{error}</DialogError> : null}
             <div className="flex items-center justify-end gap-2">
               <DialogCancel variant="ghost">{t('arbiter.picker.cancel', 'Cancel')}</DialogCancel>
-              <Button type="submit" size="sm" disabled={creating}>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={creating}
+                aria-label={creating ? t('arbiter.project.creating', 'Creating') : undefined}
+              >
                 {creating ? <LoaderCircle className="size-4 animate-spin" /> : null}
                 {t('arbiter.project.create', 'Create')}
                 <ButtonKeyHint />

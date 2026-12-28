@@ -297,21 +297,7 @@ export function ArbiterAggregateWorkspaceRow({
           onDragEndWorkspace()
         }}
       >
-        <WorktreeContextMenu
-          worktree={worktree}
-          onEditDetails={() =>
-            appStoreActions.openModal('edit-meta', {
-              worktreeId: worktree.id,
-              repoId: worktree.repoId,
-              executionHostId,
-              currentDisplayName: worktree.displayName,
-              currentComment: worktree.comment,
-              focus: 'displayName',
-              arbiterWorkspaceKind:
-                workspace?.kind ?? (worktree.taskFolderRoot ? 'physical' : 'virtual')
-            })
-          }
-        >
+        <WorktreeContextMenu worktree={worktree}>
           <div
             data-worktree-card-surface="true"
             data-worktree-card-v2=""

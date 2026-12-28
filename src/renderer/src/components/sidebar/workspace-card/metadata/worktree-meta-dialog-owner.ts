@@ -7,15 +7,10 @@ export function getWorktreeMetaDialogOwner(state: {
   if (state.activeModal !== 'edit-meta') {
     return null
   }
-  const { worktreeId, repoId, executionHostId, arbiterWorkspaceKind } = state.modalData
+  const { worktreeId, repoId, executionHostId } = state.modalData
   return JSON.stringify([
     typeof worktreeId === 'string' ? worktreeId : '',
     typeof repoId === 'string' ? repoId : null,
-    typeof executionHostId === 'string'
-      ? (parseExecutionHostId(executionHostId)?.id ?? null)
-      : null,
-    arbiterWorkspaceKind === 'physical' || arbiterWorkspaceKind === 'virtual'
-      ? arbiterWorkspaceKind
-      : null
+    typeof executionHostId === 'string' ? (parseExecutionHostId(executionHostId)?.id ?? null) : null
   ])
 }

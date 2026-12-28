@@ -36426,7 +36426,6 @@
       "separate": "独立分支",
       "search": "搜索仓库",
       "filter": "搜索仓库、路径或业务域",
-      "discovering": "正在扫描源仓…",
       "empty": "没有匹配的仓库",
       "total": "（{{count}}）",
       "enterName": "填写任务目录名后预览分支。",

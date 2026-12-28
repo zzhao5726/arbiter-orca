@@ -31,17 +31,14 @@ import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { useRequiredField } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { arbiterWorkspaceClient as client } from '../runtime/arbiter-workspace-client'
-import {
-  applyArbiterProjectSnapshot,
-  getArbiterSnapshot,
-  useArbiterHostLabel,
-  useArbiterWorkspaceStore
-} from '../store/use-arbiter-workspace-store'
+import { useArbiterHostLabel, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
 import { ArbiterBranchPreviewList } from './ArbiterBranchPreviewList'
 import { ArbiterPhysicalCreationFields } from './ArbiterPhysicalCreationFields'
 import { selectedOverrides, useArbiterBranchPreview } from './use-arbiter-branch-preview'
+import { useArbiterSourceRepoScan } from './use-arbiter-source-repo-scan'
 
 type Props = {
   executionHostId: ExecutionHostId
@@ -78,8 +75,6 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
   const [conflicts, setConflicts] = useState(new Map<string, string>())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [scanning, setScanning] = useState(true)
-  const [scanError, setScanError] = useState<string | null>(null)
   const firstConflict = useRef<HTMLInputElement>(null)
   const requiredName = useRequiredField(name)
   const containerName = worktree
@@ -166,39 +161,7 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
       : selected[0]?.relPath
     : undefined
   const blocked = busy || (count ? current?.items.length !== count : !!worktree)
-  const { repoId, rootPath } = project
-
-  useEffect(() => {
-    let active = true
-    setScanning(true)
-    setScanError(null)
-    void client
-      .rescanSourceRepos({ executionHostId, repoId })
-      .then(
-        ({ discoveredRepos }) => {
-          if (!active) {
-            return
-          }
-          const latest = getArbiterSnapshot(executionHostId)?.projects[repoId]
-          if (latest?.rootPath === rootPath) {
-            applyArbiterProjectSnapshot(executionHostId, { ...latest, discoveredRepos })
-          }
-        },
-        (cause: unknown) => {
-          if (active) {
-            setScanError(String(cause))
-          }
-        }
-      )
-      .finally(() => {
-        if (active) {
-          setScanning(false)
-        }
-      })
-    return () => {
-      active = false
-    }
-  }, [executionHostId, repoId, rootPath])
+  const { scanning, scanError } = useArbiterSourceRepoScan(executionHostId, project)
 
   useEffect(() => {
     if (!busy && conflicts.size) {
@@ -324,11 +287,9 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {scanning && (
-              <DelayedLoadingStatus label={t('arbiter.picker.discovering', 'Discovering repos…')} />
-            )}
             {scanError && <DialogError>{scanError}</DialogError>}
-            <div className="scrollbar-sleek max-h-[28dvh] overflow-y-auto">
+            <div className="scrollbar-sleek max-h-[28dvh] overflow-y-auto" aria-busy={scanning}>
+              {scanning && <LoadingSpinner className="my-2 ml-2 size-4" />}
               {!scanning && !scanError && !groups.size && (
                 <p className="text-sm text-muted-foreground">
                   {t('arbiter.picker.empty', 'No matching repos')}

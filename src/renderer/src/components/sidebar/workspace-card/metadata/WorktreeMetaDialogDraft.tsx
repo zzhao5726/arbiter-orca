@@ -41,7 +41,6 @@ import {
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
-import { cn } from '@/lib/class-names'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
@@ -59,11 +58,6 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
       ? (parseExecutionHostId(modalData.executionHostId)?.id ?? undefined)
       : undefined
   const focusField = typeof modalData.focus === 'string' ? modalData.focus : 'comment'
-  const arbiterWorkspaceKind =
-    modalData.arbiterWorkspaceKind === 'physical' || modalData.arbiterWorkspaceKind === 'virtual'
-      ? modalData.arbiterWorkspaceKind
-      : null
-  const showLinks = arbiterWorkspaceKind === null
   const suppressHostedReviewRefresh = modalData.suppressHostedReviewRefresh === true
   const suggestedReviewNumber =
     typeof modalData.currentReview === 'number'
@@ -78,7 +72,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     executionHostId
   })
   const repo = useAppStoreKeyWhen(
-    Boolean(worktree && !isFolderWorkspace && showLinks),
+    Boolean(worktree && !isFolderWorkspace),
     'repos',
     (repos) =>
       worktree && !isFolderWorkspace
@@ -110,7 +104,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const [commentInput, setCommentInput] = useState(initial.comment)
   const [items, setItems] = useState<WorkspaceAttachment[]>(initial.items)
   const [notesOpen, setNotesOpen] = useState(
-    !showLinks || Boolean(initial.comment.trim()) || focusField === 'comment'
+    Boolean(initial.comment.trim()) || focusField === 'comment'
   )
   const [saving, setSaving] = useState(false)
   const [awaitingEmoji, setAwaitingEmoji] = useState(false)
@@ -141,9 +135,10 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         const updates = {
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-          ...(showLinks
-            ? buildWorkspaceAttachmentEdits({ initial: initial.items, draft: items })
-            : {})
+          ...buildWorkspaceAttachmentEdits({
+            initial: initial.items,
+            draft: items
+          })
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -206,13 +201,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     >
       <DialogContent
         ref={setDialogElement}
-        size={arbiterWorkspaceKind ? 'form' : undefined}
-        phoneSheet={Boolean(arbiterWorkspaceKind)}
-        className={cn(
-          'max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto]',
-          showLinks && 'sm:max-w-[640px]'
-        )}
-        {...(showLinks ? {} : { 'aria-describedby': undefined })}
+        className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
           if (
@@ -236,21 +225,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         }}
       >
         <DialogHeader>
-          <DialogTitle>
-            {arbiterWorkspaceKind === 'physical'
-              ? t('arbiter.project.editTaskFolder', 'Edit task folder')
-              : arbiterWorkspaceKind === 'virtual'
-                ? t('arbiter.project.editSessionGroup', 'Edit session group')
-                : t('workspace.links.details', 'Workspace details')}
-          </DialogTitle>
-          {showLinks && (
-            <DialogDescription>
-              {t(
-                'workspace.links.description',
-                'Attach reviews and tasks, and keep notes for this workspace.'
-              )}
-            </DialogDescription>
-          )}
+          <DialogTitle>{t('workspace.links.details', 'Workspace details')}</DialogTitle>
+          <DialogDescription>
+            {t(
+              'workspace.links.description',
+              'Attach reviews and tasks, and keep notes for this workspace.'
+            )}
+          </DialogDescription>
         </DialogHeader>
         {/* Why: overflow clips the fields' 3px focus ring; -mx-1/px-1 makes room without shifting them. */}
         <div className="-mx-1 min-h-0 space-y-4 overflow-y-auto px-1 scrollbar-sleek">
@@ -268,37 +249,35 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             readOnly={awaitingEmoji}
             value={displayNameInput}
           />
-          {showLinks && (
-            <WorktreeLinkedItemsField
-              key={`${worktreeId}:${isOpen}`}
-              items={items}
-              onItemsChange={setItems}
-              onSave={handleSave}
-              repo={repo}
-              workspace={worktree}
-              isFolderWorkspace={isFolderWorkspace}
-              inputRef={linkInputRef}
-              initialInput={
-                suggestedReviewNumber !== null &&
-                !items.some(
-                  (item) =>
-                    item.provider === suggestedReviewProvider &&
-                    item.type !== 'issue' &&
-                    item.number === suggestedReviewNumber
-                )
-                  ? String(suggestedReviewNumber)
-                  : ''
-              }
-              initialKind={
-                focusField === 'pr'
-                  ? modalData.reviewProvider === 'gitlab'
-                    ? 'gitlab-mr'
-                    : 'github-pr'
-                  : 'github-issue'
-              }
-              disabled={saving}
-            />
-          )}
+          <WorktreeLinkedItemsField
+            key={`${worktreeId}:${isOpen}`}
+            items={items}
+            onItemsChange={setItems}
+            onSave={handleSave}
+            repo={repo}
+            workspace={worktree}
+            isFolderWorkspace={isFolderWorkspace}
+            inputRef={linkInputRef}
+            initialInput={
+              suggestedReviewNumber !== null &&
+              !items.some(
+                (item) =>
+                  item.provider === suggestedReviewProvider &&
+                  item.type !== 'issue' &&
+                  item.number === suggestedReviewNumber
+              )
+                ? String(suggestedReviewNumber)
+                : ''
+            }
+            initialKind={
+              focusField === 'pr'
+                ? modalData.reviewProvider === 'gitlab'
+                  ? 'gitlab-mr'
+                  : 'github-pr'
+                : 'github-issue'
+            }
+            disabled={saving}
+          />
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               {notesOpen ? (
@@ -390,11 +369,9 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             </p>
           ) : null}
           <DialogFooter>
-            {showLinks && (
-              <p className="mr-auto text-xs text-muted-foreground">
-                {t('workspace.links.saveHint', 'Changes apply when you save')}
-              </p>
-            )}
+            <p className="mr-auto text-xs text-muted-foreground">
+              {t('workspace.links.saveHint', 'Changes apply when you save')}
+            </p>
             <Button variant="ghost" size="sm" disabled={saving} onClick={closeModal}>
               {t('auto.components.sidebar.WorktreeMetaDialog.3db0a2a593', 'Cancel')}
             </Button>

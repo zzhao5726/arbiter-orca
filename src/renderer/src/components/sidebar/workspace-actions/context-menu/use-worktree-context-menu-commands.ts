@@ -54,7 +54,6 @@ export function useWorktreeContextMenuCommands(args: {
   isMultiContext: boolean
   moveProjectToGroup: ReturnType<typeof useAppStore.getState>['moveProjectToGroup']
   onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
-  onEditDetails?: () => void
   openedDeleteTarget: OpenedWorktreeDeleteTarget | null
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
@@ -187,10 +186,6 @@ export function useWorktreeContextMenuCommands(args: {
     [args]
   )
   const handleRename = useCallback(() => {
-    if (args.onEditDetails) {
-      args.onEditDetails()
-      return
-    }
     args.openModal('edit-meta', {
       worktreeId: args.worktree.id,
       repoId: args.worktree.repoId,

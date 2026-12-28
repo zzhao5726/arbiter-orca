@@ -16,7 +16,7 @@ import {
   getFolderWorkspaceInstanceId,
   getFolderWorkspaceInstanceIdentity,
   isFolderWorkspaceIdForRepo
-} from '../ipc/worktrees/folder-workspace-model'
+} from '../workspaces/catalog/folder-workspace-model'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost

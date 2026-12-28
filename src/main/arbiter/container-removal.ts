@@ -16,7 +16,7 @@ import { hasLiveSessionsForWorktree, physicalWorkspace } from './workspace-ident
 import { persist, writeManifest } from './container-state'
 
 async function forget(ctx: ArbiterContext, repo: Repo, worktreeId: string) {
-  await ctx.runtime.removeWorktreeMetadataAndHistory(
+  await ctx.runtime.parts.workspaceRemoval.removeWorktreeMetadataAndHistory(
     ctx.store,
     worktreeId,
     getRepoExecutionHostId(repo)

@@ -11,7 +11,7 @@ import { withWorktreeMutex } from '../../arbiter/worktree-mutex'
 import type { SetupAgentStartupPolicy } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { teardownStops } from '../workspaces/removal/owned-session-teardown-policy'
@@ -141,6 +141,9 @@ export class RuntimeRepositorySettingsController {
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
       sanitizedUpdates.worktreeBasePath = undefined
     }
+    if ('worktreeBaseRef' in updates && updates.worktreeBaseRef === undefined) {
+      sanitizedUpdates.worktreeBaseRef = undefined
+    }
     if (
       'externalWorktreeDiscoverySuppressedAt' in updates &&
       updates.externalWorktreeDiscoverySuppressedAt === null
@@ -160,7 +163,7 @@ export class RuntimeRepositorySettingsController {
     const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
-      const saved = store.getRepoForHost?.(repo.id, getRepoExecutionHostId(repo)) ?? repo
+      const saved = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo)) ?? repo
       const hookSettings =
         setupAgentStartupPolicy && buildSetupHookSettings
           ? {
@@ -204,7 +207,7 @@ export class RuntimeRepositorySettingsController {
     confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
-    if (!store?.removeProjectForHost) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
@@ -275,7 +278,7 @@ export class RuntimeRepositorySettingsController {
 
   reorder(orderedIds: string[]): { status: 'applied' | 'rejected' } {
     const store = this.deps.getStore()
-    if (!store?.reorderRepos) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     if (!store.reorderRepos(orderedIds)) {

@@ -1,7 +1,7 @@
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import type { WatchWorktreeResult } from '../../../../shared/file-watch/watch-worktree-result'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import type * as FilesystemWatcherLocalSubscription from './filesystem-watcher-local-subscription'
 
 export type FilesystemIpcRegistrar = IpcHandleRegistrar & {
@@ -31,7 +31,7 @@ export function registerFilesystemWatcherHandlersOn(ipc: IpcHandleRegistrar): vo
       if (args.connectionId) {
         return undefined
       }
-      const { isArbiterAggregateRoot } = await import('../access/filesystem-allowed-roots')
+      const { isArbiterAggregateRoot } = await import('../../../filesystem/access/filesystem-allowed-roots')
       if (isArbiterAggregateRoot(args.worktreePath)) {
         return 'unavailable'
       }

@@ -42,7 +42,7 @@ export async function hasLiveSessionsForWorktree(
             physicalWorkspaceOf(location.workspaceId) === worktreeId &&
             // agentRunning 还覆盖持久化预留之前已发起的启动请求。
             (ownerObservation.claimStatus !== 'released' ||
-              host.agentRunning(sessionId) ||
+              host.reads.agentRunning(sessionId) ||
               host.reads.startWindingDown(sessionId))
         ))
     )

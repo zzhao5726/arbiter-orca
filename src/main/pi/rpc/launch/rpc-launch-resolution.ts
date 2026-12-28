@@ -49,7 +49,7 @@ import {
   PI_BOT_TOOLS_EXTENSION_FILE,
   PI_BOT_TOOLS_EXTENSION_SOURCE,
   piBotToolsConfig
-} from '../../../bots/bot-tools-pi'
+} from '../../../bots/tools/bot-tools-pi'
 import { writePiExtensionFile } from './pi-extension-file'
 import {
   inheritWindowsDiscoveryPath,
@@ -216,7 +216,7 @@ export function piRpcLaunchPart(
       ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
     ]
     const baseInstructions = await basis.instructions(
-      linkedSkillsSection(linked.projects, linkedRoot ? [] : linked.projects)
+      linkedSkillsSection(linked, linkedRoot ? [] : linked.projects)
     )
     const instructions =
       [baseInstructions, basis.optionalInstructions?.()].filter(Boolean).join('\n\n') || null

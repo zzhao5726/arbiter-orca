@@ -218,7 +218,8 @@ export class UpdateDownloads {
           const staged = await downloadAndStageMacAdhocUpdate({
             feedUrl: feed.pinnedReleaseFeedUrl ?? getReleaseDownloadUrl(`v${version}`),
             version,
-            onProgress: (percent) => this.publishProgress({ state: 'downloading', percent, version })
+            onProgress: (percent) =>
+              this.publishProgress({ state: 'downloading', percent, version })
           })
           available.endDownload()
           if (teamRules.hold(version) || available.version !== version) {

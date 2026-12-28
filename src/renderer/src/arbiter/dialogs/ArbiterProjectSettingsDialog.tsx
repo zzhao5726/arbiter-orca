@@ -27,6 +27,7 @@ import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
 import {
   applyArbiterProjectSnapshot,
@@ -106,14 +107,15 @@ export function ArbiterProjectSettingsDialog({
       return
     }
     setPickingPath(true)
-    try {
-      const picked = await window.api.shell.pickDirectory({ defaultPath: project.rootPath })
-      if (picked) {
-        applyPickedPath(picked)
-      }
-    } finally {
-      setPickingPath(false)
-    }
+    await runWithFinally(
+      async () => {
+        const picked = await window.api.shell.pickDirectory({ defaultPath: project.rootPath })
+        if (picked) {
+          applyPickedPath(picked)
+        }
+      },
+      () => setPickingPath(false)
+    )
   }
 
   async function save(): Promise<void> {

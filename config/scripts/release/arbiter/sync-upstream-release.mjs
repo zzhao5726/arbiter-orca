@@ -4,7 +4,6 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import {
   compareTriples,
-  fetchDesktopStableReleasesPage,
   fetchUpstreamReleasesCovering,
   formatUpstreamSection,
   githubJson,
@@ -12,7 +11,7 @@ import {
   resolveForkUpstreamBase,
   resolveIncludedUpstreamSha,
   resolveSyncedUpstreamVersion,
-  sortReleasesDesc
+  resolveTargetRelease
 } from './resolve-arbiter-release.mjs'
 
 const LABEL_NEEDS_AGENT = 'arbiter-sync-needs-agent'
@@ -130,34 +129,6 @@ function issueLabelNames(issue) {
   return issue.labels
     .map((label) => (typeof label === 'string' ? label : label?.name))
     .filter((name) => typeof name === 'string')
-}
-
-async function resolveTargetRelease(upstreamRepo, token, targetTagInput) {
-  if (targetTagInput) {
-    const parsed = parseDesktopStableTag(targetTagInput)
-    if (!parsed) {
-      throw new Error(`Invalid TARGET_TAG "${targetTagInput}"; expected vX.Y.Z`)
-    }
-    const rel = await githubJson(
-      `https://api.github.com/repos/${upstreamRepo}/releases/tags/${encodeURIComponent(parsed.tag)}`,
-      token
-    )
-    return {
-      ...parsed,
-      name: typeof rel?.name === 'string' ? rel.name.trim() : parsed.tag,
-      body: typeof rel?.body === 'string' ? rel.body : '',
-      htmlUrl:
-        typeof rel?.html_url === 'string'
-          ? rel.html_url
-          : `https://github.com/${upstreamRepo}/releases/tag/${encodeURIComponent(parsed.tag)}`
-    }
-  }
-  const { stable } = await fetchDesktopStableReleasesPage(upstreamRepo, token, 1)
-  const sorted = sortReleasesDesc(stable)
-  if (sorted.length === 0) {
-    throw new Error(`No stable desktop releases found for ${upstreamRepo}`)
-  }
-  return sorted[0]
 }
 
 async function buildUpstreamSection(upstreamRepo, token, prevUpstreamVersion, targetTag) {

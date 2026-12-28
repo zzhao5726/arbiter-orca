@@ -36446,6 +36446,8 @@
     },
     "project": {
       "newPhysical": "新建任务目录",
+      "editTaskFolder": "编辑任务目录",
+      "editSessionGroup": "编辑会话分组",
       "refresh": "刷新源仓和任务目录",
       "settings": "聚合项目设置",
       "moreActions": "更多项目操作",
@@ -36457,7 +36459,6 @@
       "hostLabel": "主机",
       "spaceName": "分组名称",
       "spaceNamePlaceholder": "输入会话分组名称",
-      "creating": "正在创建",
       "create": "创建",
       "mounted": "已挂载子仓",
       "mountedChip": "{{count}} 仓",

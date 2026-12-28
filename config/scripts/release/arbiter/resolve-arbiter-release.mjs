@@ -128,6 +128,34 @@ function sortReleasesDesc(releases) {
   return [...releases].sort((a, b) => compareTriples(b, a))
 }
 
+async function resolveTargetRelease(upstreamRepo, token, targetTagInput) {
+  if (targetTagInput) {
+    const parsed = parseDesktopStableTag(targetTagInput)
+    if (!parsed) {
+      throw new Error(`Invalid TARGET_TAG "${targetTagInput}"; expected vX.Y.Z`)
+    }
+    const rel = await githubJson(
+      `https://api.github.com/repos/${upstreamRepo}/releases/tags/${encodeURIComponent(parsed.tag)}`,
+      token
+    )
+    return {
+      ...parsed,
+      name: typeof rel?.name === 'string' ? rel.name.trim() : parsed.tag,
+      body: typeof rel?.body === 'string' ? rel.body : '',
+      htmlUrl:
+        typeof rel?.html_url === 'string'
+          ? rel.html_url
+          : `https://github.com/${upstreamRepo}/releases/tag/${encodeURIComponent(parsed.tag)}`
+    }
+  }
+  const { stable } = await fetchDesktopStableReleasesPage(upstreamRepo, token, 1)
+  const sorted = sortReleasesDesc(stable)
+  if (sorted.length === 0) {
+    throw new Error(`No stable desktop releases found for ${upstreamRepo}`)
+  }
+  return sorted[0]
+}
+
 async function resolveForkUpstreamBase(forkRepo, upstreamRepo, sha, token) {
   const upstreamOwner = upstreamRepo.split('/')[0]
   const url = `https://api.github.com/repos/${forkRepo}/compare/${encodeURIComponent(`${upstreamOwner}:main`)}...${encodeURIComponent(sha)}`
@@ -534,7 +562,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
 export {
   compareTriples,
-  fetchDesktopStableReleasesPage,
   fetchUpstreamReleasesCovering,
   formatUpstreamSection,
   githubJson,
@@ -542,5 +569,5 @@ export {
   resolveForkUpstreamBase,
   resolveIncludedUpstreamSha,
   resolveSyncedUpstreamVersion,
-  sortReleasesDesc
+  resolveTargetRelease
 }

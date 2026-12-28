@@ -31,7 +31,9 @@ export function registerFilesystemWatcherHandlersOn(ipc: IpcHandleRegistrar): vo
       if (args.connectionId) {
         return undefined
       }
-      const { isArbiterAggregateRoot } = await import('../../../filesystem/access/filesystem-allowed-roots')
+      const { isArbiterAggregateRoot } = await import(
+        '../../../filesystem/access/filesystem-allowed-roots'
+      )
       if (isArbiterAggregateRoot(args.worktreePath)) {
         return 'unavailable'
       }

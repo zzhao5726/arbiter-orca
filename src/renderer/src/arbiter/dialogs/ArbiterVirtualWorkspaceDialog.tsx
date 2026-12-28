@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useArbiterHostLabel } from '../store/use-arbiter-workspace-store'
 import { cn } from '@/lib/class-names'
+import { runWithFinally } from '@/lib/run-with-finally'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { appStoreActions } from '@/store/actions'
 import type { ArbiterAggregateProject, ExecutionHostId } from '../../../../shared/arbiter/types'
@@ -55,22 +56,25 @@ export function ArbiterVirtualWorkspaceDialog({
     }
     setCreating(true)
     setError('')
-    try {
-      const { repoId } = project
-      const { worktree } = await arbiterWorkspaceClient.createVirtualWorkspace({
-        executionHostId,
-        repoId,
-        name: name.trim()
-      })
-      emitArbiterWorkspacesChanged({ executionHostId, repoId, worktreeId: worktree.id })
-      onClose()
-      await appStoreActions.fetchWorktrees(repoId, { executionHostId, forceFresh: true })
-      await activateWorktreeFromSidebar(worktree.id, executionHostId)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    } finally {
-      setCreating(false)
-    }
+    await runWithFinally(
+      async () => {
+        try {
+          const { repoId } = project
+          const { worktree } = await arbiterWorkspaceClient.createVirtualWorkspace({
+            executionHostId,
+            repoId,
+            name: name.trim()
+          })
+          emitArbiterWorkspacesChanged({ executionHostId, repoId, worktreeId: worktree.id })
+          onClose()
+          await appStoreActions.fetchWorktrees(repoId, { executionHostId, forceFresh: true })
+          await activateWorktreeFromSidebar(worktree.id, executionHostId)
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : String(cause))
+        }
+      },
+      () => setCreating(false)
+    )
   }
 
   return (

@@ -39,6 +39,7 @@ export type WorktreeContextMenuProps = {
   selectedWorktrees?: readonly Worktree[]
   onContextMenuSelect?: (event: React.MouseEvent<HTMLElement>) => readonly Worktree[]
   onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onEditDetails?: () => void
   onOpenChange?: (open: boolean) => void
   onLifecycleComplete?: () => void
   /** The row stands for a workspace open in another window: alone, its menu only shows it or brings it back. */
@@ -52,6 +53,7 @@ export function useWorktreeContextMenuModel({
   selectedWorktrees,
   onContextMenuSelect,
   onAssignWorkspaceStatus,
+  onEditDetails,
   onOpenChange,
   onLifecycleComplete
 }: WorktreeContextMenuProps) {
@@ -270,6 +272,7 @@ export function useWorktreeContextMenuModel({
     isMultiContext,
     moveProjectToGroup,
     onAssignWorkspaceStatus,
+    onEditDetails,
     openedDeleteTarget,
     openModal,
     repo,

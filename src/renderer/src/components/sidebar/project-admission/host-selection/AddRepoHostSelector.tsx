@@ -78,8 +78,8 @@ export function AddRepoHostSelector({
     return null
   }
 
-  const selectedHost = hosts.find((host) => host.id === selectedHostId) ?? hosts[0]
-  if (!selectedHost) {
+  const selectedHost = hosts.find((host) => host.id === selectedHostId)
+  if (!hosts.length) {
     return null
   }
   return (
@@ -97,8 +97,15 @@ export function AddRepoHostSelector({
             aria-labelledby={hostLabelId}
             className="h-7 min-w-0 max-w-[18rem] gap-1.5 rounded-md border border-border bg-muted/30 px-2 text-xs font-medium text-foreground hover:bg-accent hover:text-accent-foreground"
           >
-            <span className="min-w-0 truncate">{sidebarHostDisplayLabel(selectedHost, t)}</span>
-            {selectedHost.health !== 'local' ? (
+            <span className="min-w-0 truncate">
+              {selectedHost
+                ? sidebarHostDisplayLabel(selectedHost, t)
+                : t(
+                    'auto.components.settings.RuntimeHostAccessForm.unavailable',
+                    'Host unavailable'
+                  )}
+            </span>
+            {selectedHost && selectedHost.health !== 'local' ? (
               <span
                 title={getAddRepoHostStatusDetail(selectedHost, t)}
                 className="shrink-0 text-[11px] font-normal text-muted-foreground"

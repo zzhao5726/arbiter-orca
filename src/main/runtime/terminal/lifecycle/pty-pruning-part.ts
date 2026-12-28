@@ -123,8 +123,7 @@ export class PtyPruningPart implements PtyPruning {
     // A lost remote host proves nothing: its process may still run and return.
     const pty = records.ptysById.get(ptyId)
     const processDeathCertified =
-      pty?.connectionId === null ||
-      ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited'
+      pty?.connectionId === null || ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited'
     if (processDeathCertified) {
       this.settleEndedAgentStatus(ptyId)
     }

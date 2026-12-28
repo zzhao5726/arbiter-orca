@@ -26,7 +26,10 @@ export type RuntimeRepositoryCommandHost = {
   countLiveTerminalsForRepo: (repo: Repo) => number
 } & Pick<
   RepositorySettingsDependencies,
-  'forgetTerminalTopology' | 'stopProjectTerminals' | 'notifyWorktreesChanged' | 'notifyArbiterWorkspacesChanged'
+  | 'forgetTerminalTopology'
+  | 'stopProjectTerminals'
+  | 'notifyWorktreesChanged'
+  | 'notifyArbiterWorkspacesChanged'
 >
 
 /** The host's projects: adding, cloning, importing, setting up and removing their repositories. */

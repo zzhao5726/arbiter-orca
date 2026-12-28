@@ -275,6 +275,7 @@ export function AddRepoDialogStepContent({
         parentDefaultPending={createParentDefaultPending}
         manualParentEntry={manualCreateParentEntry}
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
+        createTargetLabel={isRuntimeEnvironmentActive ? selectedHostLabel : null}
         onNameChange={onCreateNameChange}
         onParentChange={onCreateParentChange}
         onKindChange={onCreateKindChange}

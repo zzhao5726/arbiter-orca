@@ -17,12 +17,16 @@ import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { useEnabledHost } from '@/arbiter/sidebar/ArbiterSidebarHosts'
+import { useArbiterAddProjectHostId } from '@/arbiter/store/use-arbiter-workspace-store'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({
+  defaultHostId,
   preserveWorkspaceBoardOpen,
   onMenuOpenChange
 }: {
+  defaultHostId: ExecutionHostId | null
   preserveWorkspaceBoardOpen: boolean
   onMenuOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
@@ -38,6 +42,7 @@ function AddProjectButton({
 
   return (
     <AddProjectMenu
+      defaultHostId={defaultHostId}
       side="bottom"
       align="start"
       tooltipLabel={label}
@@ -133,6 +138,7 @@ export function SidebarHeaderActions({
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
   const arbiterEnabled = Boolean(useEnabledHost())
+  const projectHostId = useArbiterAddProjectHostId()
   const updateMenuOpen = useCallback(
     (menu: 'options' | 'addProject', open: boolean) => {
       openMenusRef.current[menu] = open
@@ -188,16 +194,10 @@ export function SidebarHeaderActions({
       {inboxShowing ? null : (
         <>
           {/* The activity view lists agents, not projects. */}
-          {hideAddProject || agentsViewActive ? null : arbiterEnabled ? (
-            <div className="flex shrink-0 items-center">
+          {hideAddProject || agentsViewActive ? null : (
+            <div className={cn('flex shrink-0 items-center', !arbiterEnabled && reveal)}>
               <AddProjectButton
-                preserveWorkspaceBoardOpen
-                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-              />
-            </div>
-          ) : (
-            <div className={cn('flex shrink-0 items-center', reveal)}>
-              <AddProjectButton
+                defaultHostId={arbiterEnabled ? projectHostId : null}
                 preserveWorkspaceBoardOpen
                 onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
               />

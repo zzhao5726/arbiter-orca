@@ -7,6 +7,11 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  useArbiterCatalogHostId,
+  useArbiterWorkspaceStore
+} from '@/arbiter/store/use-arbiter-workspace-store'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 type AddRepoServerPathStartStepProps = {
   serverPath: string
@@ -38,6 +43,11 @@ export function AddRepoServerPathStartStep({
   onOpenCreateStep
 }: AddRepoServerPathStartStepProps): React.JSX.Element {
   const t = useTranslate()
+  const catalog = useArbiterCatalogHostId()
+  const enabled = useArbiterWorkspaceStore(catalog)?.featureFlags.sidebarEnabled
+  const aggregate = useArbiterWorkspaceStore(
+    enabled && runtimeEnvironmentId ? toRuntimeExecutionHostId(runtimeEnvironmentId) : null
+  )?.featureFlags.sidebarEnabled
   const [browsing, setBrowsing] = useState(initialBrowsing)
   // Windows picks/Explorer drops arrive prefilled; expose their path immediately.
   const [pathEntryOpen, setPathEntryOpen] = useState(initialBrowsing || serverPath.trim() !== '')
@@ -61,10 +71,15 @@ export function AddRepoServerPathStartStep({
             )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.sidebar.AddRepoServerStartStep.0f8aba944c',
-              'Navigate to a directory and click Select to choose it.'
-            )}
+            {aggregate
+              ? t(
+                  'arbiter.sidebar.pickRoot',
+                  'Choose a directory containing multiple repos on the remote host.'
+                )
+              : t(
+                  'auto.components.sidebar.AddRepoServerStartStep.0f8aba944c',
+                  'Navigate to a directory and click Select to choose it.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <RemoteFileBrowser
@@ -232,16 +247,22 @@ export function AddRepoServerPathStartStep({
           {pathError.hint}
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Button onClick={() => add('git')} disabled={isAddingServerPath} className="h-10">
+          <Button
+            onClick={() => add('git')}
+            disabled={isAddingServerPath || !runtimeEnvironmentId}
+            className="h-10"
+          >
             {t('auto.components.sidebar.AddRepoServerStartStep.8da4d1a5be', 'Add Git Project')}
           </Button>
           <Button
             onClick={() => add('folder')}
-            disabled={isAddingServerPath}
+            disabled={isAddingServerPath || !runtimeEnvironmentId}
             variant="outline"
             className="h-10"
           >
-            {t('auto.components.sidebar.AddRepoServerStartStep.e1710bf831', 'Open as Folder')}
+            {aggregate
+              ? t('arbiter.sidebar.importRoot', 'Import multi-repo root')
+              : t('auto.components.sidebar.AddRepoServerStartStep.e1710bf831', 'Open as Folder')}
           </Button>
         </div>
         {isAddingServerPath && addProjectBusyLabel ? (

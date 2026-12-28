@@ -18,9 +18,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { useArbiterHostLabel } from '../store/use-arbiter-workspace-store'
 import { cn } from '@/lib/class-names'
 import type { ExecutionHostId } from '../../../../shared/arbiter/types'
-import { getExecutionHostLabel } from '../../../../shared/execution-host/execution-host'
 import { hasNativeFileDragTypes } from '../../../../shared/file-import/native-file-drop'
 import type { Repo } from '../../../../shared/repository/repo-types'
 
@@ -71,6 +71,7 @@ export function ArbiterProjectHeaderRow({
   onDragEndProject
 }: Props): React.JSX.Element {
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const moreLabel = t('arbiter.project.moreActions', 'More project actions')
   const removeLabel = t('arbiter.project.remove', 'Remove project')
   const isArbiterProjectDrag = (types: readonly string[]): boolean =>
@@ -140,7 +141,7 @@ export function ArbiterProjectHeaderRow({
             </span>
             {executionHostId !== 'local' && (
               <span className="truncate text-2xs font-normal text-muted-foreground">
-                {getExecutionHostLabel(executionHostId)}
+                {hostLabel}
               </span>
             )}
           </button>

@@ -264,7 +264,7 @@ export function useCreateProjectDefaults({
           { kind: 'environment', environmentId: runtimeEnvironmentId },
           'repo.gitAvailable',
           undefined,
-          { timeoutMs: RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS }
+          { timeoutMs: RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS, wake: true }
         ).then((result) => result.available)
       : window.api.repos.isGitAvailable()
     const timeoutMs = runtimeEnvironmentId

@@ -43,6 +43,9 @@ it("lists a file unsaved in another window and asks about it despite Don't ask a
   )
   const removed: string[] = []
   useAppStore.setState({
+    repos: [
+      { id: 'web', path: '/work/web', displayName: 'Web', badgeColor: '', addedAt: 0, kind: 'git' }
+    ],
     worktreesByRepo: { web: [makeWorktree({ id: ID, repoId: 'web', path: '/work/web-feature' })] },
     settings: { ...getDefaultSettings('/home/me'), skipDeleteWorktreeConfirm: true },
     removeWorktree: async ({ id }) => {

@@ -82,6 +82,7 @@
       "separate": "Separate branch",
       "search": "Search repos",
       "filter": "Search repos, paths, or business domains",
+      "discovering": "Discovering repos…",
       "empty": "No matching repos",
       "total": "({{count}})",
       "enterName": "Enter a task folder name to preview branches.",

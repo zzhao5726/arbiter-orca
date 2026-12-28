@@ -148,11 +148,29 @@ function refreshAfterUnmount(
   })
 }
 
+const rescanSourceRepos = route('rescanSourceRepos')
+const activeSourceRepoScans = new Map<string, ReturnType<typeof rescanSourceRepos>>()
+
 export const arbiterWorkspaceClient: ArbiterWorkspaceApi = {
   getSnapshot: route('getSnapshot', { wake: true }),
   updateGlobalConfig: route('updateGlobalConfig'),
   importAggregateRoot: route('importAggregateRoot'),
-  rescanSourceRepos: route('rescanSourceRepos'),
+  rescanSourceRepos(params) {
+    const { executionHostId = LOCAL_EXECUTION_HOST_ID, repoId } = params
+    const key = JSON.stringify([executionHostId, repoId])
+    const active = activeSourceRepoScans.get(key)
+    if (active) {
+      return active
+    }
+    const scan = rescanSourceRepos(params)
+      .then((result) => {
+        emitArbiterWorkspacesChanged({ executionHostId, repoId })
+        return result
+      })
+      .finally(() => activeSourceRepoScans.delete(key))
+    activeSourceRepoScans.set(key, scan)
+    return scan
+  },
   syncWorktreeContainers: route('syncWorktreeContainers'),
   async updateProjectConfig(params) {
     const project = await route('updateProjectConfig')(params)

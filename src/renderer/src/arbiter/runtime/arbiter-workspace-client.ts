@@ -1,7 +1,11 @@
 import { toast } from 'sonner'
+import { revealHostInHostFilter } from '@/components/sidebar/worktree-list/controls/host-filter-reveal'
+import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
+import { readOutermostSpecificRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { createWorktreeIdentity } from '../../../../shared/worktree/identity'
@@ -12,6 +16,7 @@ import type {
   ArbiterWorkspacesChanged
 } from '../../../../shared/arbiter/ipc-contract'
 import {
+  canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
@@ -53,7 +58,7 @@ export class SshHostNotServedError extends Error {
 }
 
 function resolveHost(executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID) {
-  const host = parseExecutionHostId(executionHostId)
+  const host = parseExecutionHostId(canonicalExecutionHostId(executionHostId))
   if (!host) {
     throw new Error(`无效的执行宿主：${executionHostId}`)
   }
@@ -95,7 +100,13 @@ function qualifyRuntimeResult(
   }
 }
 
-function route<K extends keyof ArbiterParams>(method: K) {
+function route<K extends keyof ArbiterParams>(
+  method: K,
+  options: { background: true } | { wake: true; responseTimeoutMs?: number } = {
+    wake: true,
+    responseTimeoutMs: 300_000
+  }
+) {
   return async (params: ArbiterParams[K]): Promise<ArbiterResults[K]> => {
     const host = resolveHost(params.executionHostId)
     if (host.kind === 'local') {
@@ -108,7 +119,7 @@ function route<K extends keyof ArbiterParams>(method: K) {
       { kind: 'environment', environmentId: host.environmentId },
       `arbiterWorkspaces.${method}`,
       { ...params, executionHostId: LOCAL_EXECUTION_HOST_ID },
-      method === 'getSnapshot' ? { background: true } : { responseTimeoutMs: 300_000 }
+      options
     )
     qualifyRuntimeResult(result, host)
     return result
@@ -138,7 +149,7 @@ function refreshAfterUnmount(
 }
 
 export const arbiterWorkspaceClient: ArbiterWorkspaceApi = {
-  getSnapshot: route('getSnapshot'),
+  getSnapshot: route('getSnapshot', { wake: true }),
   updateGlobalConfig: route('updateGlobalConfig'),
   importAggregateRoot: route('importAggregateRoot'),
   rescanSourceRepos: route('rescanSourceRepos'),
@@ -183,53 +194,62 @@ export const arbiterWorkspaceClient: ArbiterWorkspaceApi = {
   onChanged: subscribeArbiterWorkspacesChanged
 }
 
-type RootPicker = (environmentId: string) => Promise<string | null>
-let pickRemoteRoot: RootPicker | undefined
-
-export function registerArbiterRootPicker(picker: RootPicker): () => void {
-  pickRemoteRoot = picker
-  return () => {
-    pickRemoteRoot = undefined
+function unsupportedRemoteMethod(hostId: ExecutionHostId, error: unknown): null {
+  if (
+    hostId.startsWith('runtime:') &&
+    readOutermostSpecificRuntimeRpcErrorCode(error) === 'method_not_found'
+  ) {
+    return null
   }
+  throw error
+}
+
+const getBackgroundSnapshot = route('getSnapshot', { background: true })
+
+export function readArbiterSnapshot(
+  executionHostId: ExecutionHostId,
+  background = false
+): Promise<ArbiterResults['getSnapshot'] | null> {
+  const read = background ? getBackgroundSnapshot : arbiterWorkspaceClient.getSnapshot
+  return read({ executionHostId }).catch((error: unknown) =>
+    unsupportedRemoteMethod(executionHostId, error)
+  )
 }
 
 export async function importArbiterRootPath(
-  executionHostId: ExecutionHostId,
-  rootPath: string
-): Promise<void> {
-  const host = resolveHost(executionHostId)
+  hostId: ExecutionHostId,
+  rootPath: string,
+  isCurrent?: () => boolean
+): Promise<string | null> {
+  const host = resolveHost(hostId)
+  const executionHostId = host.id
   const runtimeEnvironmentId = host.kind === 'runtime' ? host.environmentId : null
   const loadingId = toast.loading(
     translate('arbiter.sidebar.importing', 'Importing aggregate project')
   )
   try {
-    const { repoId } = await arbiterWorkspaceClient.importAggregateRoot({
-      executionHostId,
-      rootPath
-    })
+    const imported = await arbiterWorkspaceClient
+      .importAggregateRoot({ executionHostId, rootPath })
+      .catch((error: unknown) => unsupportedRemoteMethod(executionHostId, error))
+    if (!imported) {
+      return null
+    }
+    const { repoId } = imported
     emitArbiterWorkspacesChanged({ executionHostId, repoId })
     await appStoreActions.fetchRepos({ runtimeEnvironmentId, throwOnError: true })
     await appStoreActions.fetchWorktrees(repoId, { executionHostId, forceFresh: true })
+    if (!isCurrent || isCurrent()) {
+      const state = useAppStore.getState()
+      revealHostInHostFilter(state, executionHostId)
+      revealRepoInProjectFilter(state, repoId)
+    }
+    return repoId
   } finally {
     toast.dismiss(loadingId)
   }
 }
 
-export async function importArbiterRoot(executionHostId: ExecutionHostId): Promise<boolean> {
-  const host = resolveHost(executionHostId)
-  const runtimeEnvironmentId = host.kind === 'runtime' ? host.environmentId : null
-  let rootPath: string | null
-  if (runtimeEnvironmentId) {
-    if (!pickRemoteRoot) {
-      throw new Error('远端目录选择器尚未就绪。')
-    }
-    rootPath = await pickRemoteRoot(runtimeEnvironmentId)
-  } else {
-    rootPath = await window.api.shell.pickDirectory({})
-  }
-  if (!rootPath) {
-    return false
-  }
-  await importArbiterRootPath(executionHostId, rootPath)
-  return true
+export async function importLocalArbiterRoot(): Promise<string | null> {
+  const rootPath = await window.api.shell.pickDirectory({})
+  return rootPath ? importArbiterRootPath(LOCAL_EXECUTION_HOST_ID, rootPath) : null
 }

@@ -16,7 +16,7 @@ import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { arbiterWorkspaceClient as client } from '../runtime/arbiter-workspace-client'
-import { useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
+import { useArbiterWorkspaceStore, useArbiterHostLabel } from '../store/use-arbiter-workspace-store'
 
 type Target = {
   executionHostId: ExecutionHostId
@@ -89,6 +89,7 @@ function ArbiterUnmountGuardDialog({ target, finish }: Request): React.JSX.Eleme
   const workspace = useArbiterWorkspaceStore(executionHostId)?.workspaces[worktreeId]
   const container = memberCheckoutPath === undefined
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const action = container
     ? t('arbiter.guard.delete', 'Delete container')
     : t('arbiter.guard.detach', 'Detach sub-repository')
@@ -214,7 +215,7 @@ function ArbiterUnmountGuardDialog({ target, finish }: Request): React.JSX.Eleme
                   'This will remove the working directory of this sub-repository. Detaching the last sub-repository will clean up the empty container.'
                 )}
             <span className="block font-mono text-xs">
-              {executionHostId} · {memberCheckoutPath ?? worktreeId}
+              {hostLabel} · {memberCheckoutPath ?? worktreeId}
             </span>
           </DialogDescription>
         </DialogHeader>

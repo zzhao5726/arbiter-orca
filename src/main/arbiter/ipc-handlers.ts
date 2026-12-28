@@ -1,10 +1,8 @@
-import { realpath } from 'node:fs/promises'
 import type { IpcMain } from 'electron'
 import type { ArbiterParams, ArbiterResults } from '../../shared/arbiter/ipc-contract'
 import { arbiterParamsSchemas } from '../../shared/arbiter/rpc-params'
 import type { ArbiterAggregateProject } from '../../shared/arbiter/types'
 import { LOCAL_EXECUTION_HOST_ID as LOCAL } from '../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import type { Repo } from '../../shared/repository/repo-types'
 import { composeWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
@@ -30,7 +28,12 @@ import { scanSourceRepos } from './source-repo-scanner'
 import { precheckDetachSubRepo, precheckRemoveContainer } from './unmount-guard'
 import { withWorktreeMutex } from './worktree-mutex'
 import { syncWorktreeContainers } from './worktrees-reverse-scanner'
-import { directory, createVirtualWorkspace, importAggregateRoot } from './aggregate-project'
+import {
+  directory,
+  createVirtualWorkspace,
+  importAggregateRoot,
+  matchesAggregateRoot
+} from './aggregate-project'
 
 export type ArbiterContext = { store: Store; runtime: OrcaRuntimeService }
 type Method = keyof ArbiterParams
@@ -100,8 +103,7 @@ function inProject<
       if (
         repo?.kind !== 'folder' ||
         project?.repoId !== repoId ||
-        normalizeRuntimePathForComparison(await realpath(repo.path)) !==
-          normalizeRuntimePathForComparison(project.rootPath)
+        !(await matchesAggregateRoot(repo.path, project.rootPath))
       ) {
         throw new Error('聚合根未注册或路径已变更')
       }

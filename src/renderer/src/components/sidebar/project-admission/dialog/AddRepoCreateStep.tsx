@@ -33,6 +33,7 @@ type CreateStepProps = {
   parentDefaultPending?: boolean
   manualParentEntry?: boolean
   runtimeEnvironmentId?: string | null
+  createTargetLabel?: string | null
   /** No host resolved yet (its server is still coming up): never create on this computer. */
   submitDisabled?: boolean
   /** A WSL host's Windows drive refusal for the parent folder. */
@@ -56,6 +57,7 @@ export function CreateStep({
   parentDefaultPending = false,
   manualParentEntry = false,
   runtimeEnvironmentId,
+  createTargetLabel,
   submitDisabled = false,
   notice,
   onNameChange,
@@ -150,10 +152,18 @@ export function CreateStep({
           {t('auto.components.sidebar.AddRepoCreateStep.c7b9f94456', 'Create a new project')}
         </DialogTitle>
         <DialogDescription>
-          {t(
-            'auto.components.sidebar.AddRepoCreateStep.b100311784',
-            'Name it and Orca will create a real project with sensible defaults.'
-          )}
+          {createTargetLabel
+            ? t(
+                'auto.components.sidebar.AddProjectMenu.changeProjectHost',
+                'Project host: {{host}}',
+                {
+                  host: createTargetLabel
+                }
+              )
+            : t(
+                'auto.components.sidebar.AddRepoCreateStep.b100311784',
+                'Name it and Orca will create a real project with sensible defaults.'
+              )}
         </DialogDescription>
       </DialogHeader>
 

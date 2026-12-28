@@ -27,8 +27,7 @@ import type { AppState } from '@/store/types'
 import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-path'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { importArbiterRootPath } from '@/arbiter/runtime/arbiter-workspace-client'
-import { isArbiterSidebarEnabledForHost } from '@/arbiter/store/use-arbiter-workspace-store'
+import { tryImportArbiterRootPath } from '@/arbiter/store/use-arbiter-workspace-store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -58,7 +57,12 @@ export async function routeDroppedPath(path: string): Promise<SidebarProjectDrop
     : routeSidebarProjectDrop({ ...routeArgs, path })
 }
 
-function refuseSidebarProjectDrop(route: SidebarProjectDropRoute): boolean {
+function refuseSidebarProjectDrop(
+  route: SidebarProjectDropRoute
+): route is Extract<
+  SidebarProjectDropRoute,
+  { kind: 'windows-drive-on-wsl-host' | 'runtime-focused' }
+> {
   if (route.kind === 'windows-drive-on-wsl-host') {
     toast.error(
       translate(
@@ -195,22 +199,19 @@ export function useSidebarProjectDrop(): {
               )
               return
             }
-            if (
-              route.kind === 'local' &&
-              (await isArbiterSidebarEnabledForHost(LOCAL_EXECUTION_HOST_ID))
-            ) {
-              await importArbiterRootPath(LOCAL_EXECUTION_HOST_ID, route.path)
-              return
-            }
-            if (route.kind === 'wsl-host' && (await isArbiterSidebarEnabledForHost(route.hostId))) {
-              await importArbiterRootPath(route.hostId, route.linuxPath)
+            const imported = await tryImportArbiterRootPath(
+              route.kind === 'wsl-host' ? route.hostId : LOCAL_EXECUTION_HOST_ID,
+              route.kind === 'wsl-host' ? route.linuxPath : route.path,
+              () => mountedRef.current
+            )
+            if (imported || !mountedRef.current) {
               return
             }
             openModal(
               'add-repo',
               route.kind === 'wsl-host'
                 ? { droppedHostPath: { hostId: route.hostId, path: route.linuxPath } }
-                : { droppedLocalPath: route.kind === 'local' ? route.path : pathResolution.path }
+                : { droppedLocalPath: route.path }
             )
           } catch (error) {
             if (mountedRef.current) {

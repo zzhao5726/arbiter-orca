@@ -68,14 +68,16 @@ export function AddProjectHostSubmenu({
     new Set(hostSelection.displayedHostId ? [hostSelection.displayedHostId] : [])
   )
 
-  const selectedHost =
-    hostSelection.hostOptions.find((item) => item.id === hostSelection.displayedHostId) ??
-    hostSelection.hostOptions[0]
-  if (!selectedHost) {
+  const selectedHost = hostSelection.hostOptions.find(
+    (item) => item.id === hostSelection.displayedHostId
+  )
+  if (!hostSelection.hostOptions.length) {
     return null
   }
 
-  const triggerLabel = sidebarHostDisplayLabel(selectedHost, t)
+  const triggerLabel = selectedHost
+    ? sidebarHostDisplayLabel(selectedHost, t)
+    : t('auto.components.settings.RuntimeHostAccessForm.unavailable', 'Host unavailable')
 
   const handleOpenAddHost = (mode: AddRemoteHostMode): void => {
     setAddRemoteSubOpen(false)

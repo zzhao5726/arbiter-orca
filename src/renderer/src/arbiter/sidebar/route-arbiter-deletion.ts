@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openArbiterUnmountGuard } from '../dialogs/ArbiterUnmountGuardDialog'
-import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
+import { readArbiterSnapshot } from '../runtime/arbiter-workspace-client'
 import { getArbiterSnapshot } from '../store/use-arbiter-workspace-store'
 import { isNativeTaskFolder } from '../../../../shared/arbiter/native-task-folder'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
@@ -167,7 +167,10 @@ export function routeArbiterDeletion(
   // Native lists can include hosts other than the one subscribed by the sidebar.
   void Promise.all(
     Array.from(missing, async (executionHostId) => {
-      snapshots.set(executionHostId, await arbiterWorkspaceClient.getSnapshot({ executionHostId }))
+      const snapshot = await readArbiterSnapshot(executionHostId)
+      if (snapshot) {
+        snapshots.set(executionHostId, snapshot)
+      }
     })
   ).then(
     () => {

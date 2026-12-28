@@ -133,6 +133,7 @@
       "importRoot": "Import multi-repo root",
       "pickRoot": "Choose a directory containing multiple repos on the remote host.",
       "importing": "Importing aggregate project",
+      "folderImportFailed": "Folder added. Arbiter could not finish the import.",
       "workspaces": "Workspaces",
       "clearFilters": "Clear filters",
       "switchBack": "Switch to native sidebar",

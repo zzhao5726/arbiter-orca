@@ -1,4 +1,4 @@
-import { importArbiterRoot } from '@/arbiter/runtime/arbiter-workspace-client'
+import { importLocalArbiterRoot } from '@/arbiter/runtime/arbiter-workspace-client'
 import { isArbiterSidebarEnabledForHost } from '@/arbiter/store/use-arbiter-workspace-store'
 import { useAppStore } from '@/store/index'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
@@ -44,13 +44,12 @@ export async function launchAddProjectMenuAction({
     return
   }
 
-  if (await isArbiterSidebarEnabledForHost(hostId)) {
-    await importArbiterRoot(hostId)
-    return
-  }
-
   const parsedHost = parseExecutionHostId(hostId)
   if (parsedHost?.kind === 'local') {
+    if (await isArbiterSidebarEnabledForHost(LOCAL_EXECUTION_HOST_ID)) {
+      await importLocalArbiterRoot()
+      return
+    }
     const paths = await window.api.repos.pickFolders()
     if (paths.length === 0) {
       return
@@ -71,7 +70,8 @@ export async function launchAddProjectMenuAction({
       let windowsDriveRefusal: WslHostWindowsDriveRefusal | null = null
       const linuxPath = await pickWslHostFolder(wslAccess, {
         readHome: async () =>
-          (await browseRuntimeServerDirectory(parsedHost.environmentId, '~')).resolvedPath,
+          (await browseRuntimeServerDirectory(parsedHost.environmentId, '~', { wake: true }))
+            .resolvedPath,
         pickDirectory: (args) => window.api.shell.pickDirectory(args),
         onWindowsDriveRefusal: (refusal) => {
           windowsDriveRefusal = refusal

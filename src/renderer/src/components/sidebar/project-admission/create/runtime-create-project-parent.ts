@@ -13,7 +13,7 @@ export async function getRuntimeDefaultCreateProjectParent(
       { kind: 'environment', environmentId },
       'repo.defaultCreateParent',
       undefined,
-      { timeoutMs }
+      { timeoutMs, wake: true }
     )
     return result.parentPath
   } catch (error) {
@@ -21,7 +21,7 @@ export async function getRuntimeDefaultCreateProjectParent(
       throw error
     }
     // Older hosts can't read their settings for us; keep their previous <home>/orca/projects suggestion.
-    const home = await browseRuntimeServerDirectory(environmentId, '~')
+    const home = await browseRuntimeServerDirectory(environmentId, '~', { wake: true })
     return getDefaultCreateProjectParent(home.resolvedPath)
   }
 }

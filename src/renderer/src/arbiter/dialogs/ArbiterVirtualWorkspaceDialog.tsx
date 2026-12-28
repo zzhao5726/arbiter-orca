@@ -14,9 +14,9 @@ import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { useRequiredField } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { useArbiterHostLabel } from '../store/use-arbiter-workspace-store'
 import { cn } from '@/lib/class-names'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { appStoreActions } from '@/store/actions'
 import type { ArbiterAggregateProject, ExecutionHostId } from '../../../../shared/arbiter/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -39,6 +39,7 @@ export function ArbiterVirtualWorkspaceDialog({
   onClose
 }: Props): React.JSX.Element {
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const inputId = useId()
   const nameInputRef = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('')
@@ -133,9 +134,7 @@ export function ArbiterVirtualWorkspaceDialog({
                         'h-9 w-full cursor-default border-input bg-muted/40 text-sm text-foreground/90 opacity-90'
                       )}
                     >
-                      <span className="min-w-0 flex-1 truncate">
-                        {getTranslatedExecutionHostLabel(executionHostId, t)}
-                      </span>
+                      <span className="min-w-0 flex-1 truncate">{hostLabel}</span>
                     </div>
                   </div>
                 ) : null}

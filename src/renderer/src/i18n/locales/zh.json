@@ -36476,6 +36476,7 @@
       "importRoot": "导入聚合根目录（多仓）",
       "pickRoot": "选择远端宿主上包含多个仓库的目录。",
       "importing": "正在导入聚合项目",
+      "folderImportFailed": "文件夹已添加，聚合项目导入未完成。",
       "workspaces": "工作空间",
       "clearFilters": "清除筛选",
       "switchBack": "切回原生",

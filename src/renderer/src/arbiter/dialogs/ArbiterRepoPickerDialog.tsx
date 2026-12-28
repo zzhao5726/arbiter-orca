@@ -33,7 +33,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { arbiterWorkspaceClient as client } from '../runtime/arbiter-workspace-client'
-import { useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
+import { useArbiterWorkspaceStore, useArbiterHostLabel } from '../store/use-arbiter-workspace-store'
 import { ArbiterBranchPreviewList } from './ArbiterBranchPreviewList'
 import { ArbiterPhysicalCreationFields } from './ArbiterPhysicalCreationFields'
 import { selectedOverrides, useArbiterBranchPreview } from './use-arbiter-branch-preview'
@@ -52,6 +52,7 @@ function comparablePath(path: string): string {
 export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
   const { executionHostId, project, worktree, onClose } = props
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const attach = t('arbiter.picker.attach', 'Attach subrepos')
   const attached = t('arbiter.picker.attached', 'Attached')
   const snapshot = useArbiterWorkspaceStore(executionHostId)
@@ -232,7 +233,7 @@ export function ArbiterRepoPickerDialog(props: Props): React.JSX.Element {
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="break-all">
             <span className="font-mono text-xs">
-              {executionHostId} · {worktree?.taskFolderRoot ?? project.rootPath}
+              {hostLabel} · {worktree?.taskFolderRoot ?? project.rootPath}
             </span>
           </DialogDescription>
         </DialogHeader>

@@ -1,13 +1,3 @@
-import React, { useEffect } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
-import { RemoteFileBrowser } from '@/components/sidebar/host-path-browser/RemoteFileBrowser'
 import { WorktreeListShortcutKeyboard } from '@/components/sidebar/worktree-list/navigation/WorktreeListShortcutKeyboard'
 import {
   WorktreeListGate,
@@ -15,12 +5,15 @@ import {
 } from '@/components/sidebar/worktree-list/listing/WorktreeListGate'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ArbiterSidebarShell } from './ArbiterSidebarShell'
-import { ArbiterUnmountGuardDialogHost } from '../dialogs/ArbiterUnmountGuardDialog'
-import { useArbiterHostId, useArbiterWorkspaceStore } from '../store/use-arbiter-workspace-store'
-import { registerArbiterRootPicker } from '../runtime/arbiter-workspace-client'
+import {
+  useArbiterCatalogHostId,
+  useArbiterWorkspaceStore
+} from '../store/use-arbiter-workspace-store'
+
+export { ArbiterUnmountGuardDialogHost as DialogHosts } from '../dialogs/ArbiterUnmountGuardDialog'
 
 export function useEnabledHost(): ExecutionHostId | null {
-  const hostId = useArbiterHostId()
+  const hostId = useArbiterCatalogHostId()
   return useArbiterWorkspaceStore(hostId)?.featureFlags.sidebarEnabled ? hostId : null
 }
 
@@ -38,7 +31,7 @@ export function WorkspaceList({
   if (enabledHost) {
     return (
       <WorktreeListShortcutKeyboard>
-        <ArbiterSidebarShell key={enabledHost} />
+        <ArbiterSidebarShell />
       </WorktreeListShortcutKeyboard>
     )
   }
@@ -53,75 +46,5 @@ export function WorkspaceList({
           }
         : {})}
     />
-  )
-}
-
-export function DialogHosts(): React.JSX.Element {
-  return (
-    <>
-      <ArbiterRootPickerHost />
-      <ArbiterUnmountGuardDialogHost />
-    </>
-  )
-}
-
-function ArbiterRootPickerHost(): React.JSX.Element | null {
-  const t = useTranslate()
-  const [request, setRequest] = React.useState<{
-    environmentId: string
-    finish: (path: string | null) => void
-  }>()
-  useEffect(() => {
-    let cancel: (() => void) | undefined
-    const unregister = registerArbiterRootPicker(
-      (environmentId) =>
-        new Promise((resolve) => {
-          cancel?.()
-          cancel = () => resolve(null)
-          setRequest({
-            environmentId,
-            finish(path) {
-              cancel = undefined
-              setRequest(undefined)
-              resolve(path)
-            }
-          })
-        })
-    )
-    return () => {
-      unregister()
-      cancel?.()
-    }
-  }, [])
-  if (!request) {
-    return null
-  }
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) {
-          request.finish(null)
-        }
-      }}
-    >
-      <DialogContent size="list" phoneSheet>
-        <DialogHeader>
-          <DialogTitle>{t('arbiter.sidebar.importRoot', 'Import multi-repo root')}</DialogTitle>
-          <DialogDescription>
-            {t(
-              'arbiter.sidebar.pickRoot',
-              'Choose a directory containing multiple repos on the remote host.'
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <RemoteFileBrowser
-          key={request.environmentId}
-          runtimeEnvironmentId={request.environmentId}
-          onSelect={request.finish}
-          onCancel={() => request.finish(null)}
-        />
-      </DialogContent>
-    </Dialog>
   )
 }

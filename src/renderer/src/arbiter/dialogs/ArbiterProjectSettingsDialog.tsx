@@ -28,7 +28,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { arbiterWorkspaceClient } from '../runtime/arbiter-workspace-client'
-import { applyArbiterProjectSnapshot } from '../store/use-arbiter-workspace-store'
+import {
+  applyArbiterProjectSnapshot,
+  useArbiterHostLabel
+} from '../store/use-arbiter-workspace-store'
 import { ArbiterSpecHubSettingsSection } from './ArbiterSpecHubSettingsSection'
 
 type Props = {
@@ -51,6 +54,7 @@ export function ArbiterProjectSettingsDialog({
   onRemoveProject
 }: Props): React.JSX.Element {
   const t = useTranslate()
+  const hostLabel = useArbiterHostLabel(executionHostId)
   const slugPlaceholder = t('arbiter.config.slug', 'feature-{slug}-{change_id}')
   const [mode, setMode] = useState<SpecHubConfig['mode'] | 'off'>(project.specHub?.mode ?? 'off')
   const [path, setPath] = useState(project.specHub?.path ?? '')
@@ -193,7 +197,7 @@ export function ArbiterProjectSettingsDialog({
               <DialogDescription className="break-all">
                 <span className="font-mono text-xs">
                   {t('arbiter.config.location', '{{host}} · {{path}}', {
-                    host: executionHostId,
+                    host: hostLabel,
                     path: project.rootPath
                   })}
                 </span>

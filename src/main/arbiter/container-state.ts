@@ -6,7 +6,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../shared/project/host-setup
 import type { TaskFolderRecord } from '../../shared/project/task-folder/task-folder-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
-import { mergeFolderWorkspace } from '../ipc/worktrees/folder-workspace-model'
+import { mergeFolderWorkspace } from '../workspaces/catalog/folder-workspace-model'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
 import { getArbiterStore } from './arbiter-workspace-store'
 import type { ArbiterContext } from './ipc-handlers'

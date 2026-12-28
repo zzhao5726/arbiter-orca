@@ -6,6 +6,7 @@ function arbiterMethod<K extends keyof ArbiterParams>(method: K) {
   return defineMethod({
     name: `arbiterWorkspaces.${method}` as const,
     ...notShared(method === 'updateGlobalConfig' ? 'settings-write' : 'workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: arbiterParamsSchemas[method],
     handler: async (params, { runtime }) => {
       const { invokeArbiterRpc } = await import('../../../../arbiter/ipc-handlers')

@@ -33,8 +33,16 @@ const REQUIRED_MARKERS = [
     ]
   },
   {
-    file: 'src/main/updater/lifecycle/updater-download-install.ts',
-    markers: ['stagedMacAdhocUpdate']
+    file: 'src/main/updater/lifecycle/update-downloads.ts',
+    markers: ['stagedMacAdhocUpdate', 'downloadAndStageMacAdhocUpdate']
+  },
+  {
+    file: 'src/main/updater/install/update-installer.ts',
+    markers: ['finishMacAdhocInstall']
+  },
+  {
+    file: 'src/main/updater/lifecycle/updater-setup.ts',
+    markers: ['MAIN_RELEASE_REPO']
   },
   {
     file: 'src/main/updater/releases/updater-changelog.ts',

@@ -37,7 +37,7 @@ export function createArbiterPendingCleanupObserver(ctx: ArbiterContext): { disp
     timers.set(worktreeId, timer)
   }
 
-  const stopExit = ctx.runtime.onAnyPtyExit(({ worktreeId }) => scheduleCheck(worktreeId))
+  const stopExit = ctx.runtime.parts.ptyHost.workspacePtyExits.on(scheduleCheck)
   const stopUnregister = onPtyUnregistered(({ worktreeId }) => scheduleCheck(worktreeId))
   let stopStatus: (() => void) | undefined
   function watchHost(): void {

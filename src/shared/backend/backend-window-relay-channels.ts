@@ -12,6 +12,7 @@ export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'claudeAccounts:selectedElsewhere',
   'antigravityAccounts:selectedElsewhere',
   'linear:linkedIssueUpdated',
+  'arbiterWorkspaces:changed',
   'runtime:sidebarInputsChanged'
 ] as const
 

@@ -66,15 +66,17 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   const state = useAppStore.getState()
   // Qualify row actions by host; an unqualified id shared by two hosts resolves to nothing, never the first copy.
   const target = getWorktreeOnHostFromState(state, worktreeId, options.expectedHostId) ?? null
-  const { expectedIdentity } = options
+  const { expectedIdentity, forceConfirm = false } = options
   if (!target || (expectedIdentity && !isConfirmedWorktree(target, expectedIdentity))) {
     refuseMissingWorktree(worktreeId)
     return
   }
-  routeArbiterDeletion([target], {}, runNativeBatchDelete, () => runNativeDelete(target))
+  routeArbiterDeletion([target], { forceConfirm }, runNativeBatchDelete, () =>
+    runNativeDelete(target, forceConfirm)
+  )
 }
 
-function runNativeDelete(target: Worktree): void {
+function runNativeDelete(target: Worktree, forceConfirm: boolean): void {
   const state = useAppStore.getState()
   const worktreeId = target.id
   if (target.isMainWorktree) {
@@ -139,7 +141,7 @@ function runNativeDelete(target: Worktree): void {
   const hasLineageChildren = deleteLineage.descendants.length > 0
   // Skip-confirm preferences never authorize discarding unsaved editor text.
   const skipConfirm =
-    !options.forceConfirm &&
+    !forceConfirm &&
     !target.taskFolderRoot &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
@@ -163,7 +165,7 @@ function runNativeDelete(target: Worktree): void {
           ])
         }
       : {}),
-    ...(options.forceConfirm || hasLineageChildren ? { allowSkipConfirm: false } : {})
+    ...(forceConfirm || hasLineageChildren ? { allowSkipConfirm: false } : {})
   })
 }
 

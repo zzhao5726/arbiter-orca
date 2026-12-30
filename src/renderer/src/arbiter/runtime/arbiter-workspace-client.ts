@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { readOutermostSpecificRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -215,7 +216,7 @@ export const arbiterWorkspaceClient: ArbiterWorkspaceApi = {
 function unsupportedRemoteMethod(hostId: ExecutionHostId, error: unknown): null {
   if (
     hostId.startsWith('runtime:') &&
-    readOutermostSpecificRuntimeRpcErrorCode(error) === 'method_not_found'
+    isRefusedByHost({ code: readOutermostSpecificRuntimeRpcErrorCode(error) })
   ) {
     return null
   }

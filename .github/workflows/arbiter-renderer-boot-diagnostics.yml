@@ -1,0 +1,64 @@
+name: Arbiter renderer boot diagnostics
+
+on:
+  push:
+    branches: [diagnose/arbiter-renderer-boot-v1.4.327]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-renderer:
+    if: github.repository == 'zzhao5726/arbiter-orca'
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_BUILD_COMMIT: ${{ github.sha }}
+      ARBITER_BOOT_DIAGNOSTICS: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install desktop dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Build Windows renderer and verify the boot graph
+        shell: bash
+        run: |
+          pnpm run build:packages
+          node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=renderer
+      - name: Map non-Latin-1 boot characters to original modules
+        if: failure()
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import { SourceMap } from 'node:module'
+          import { readRendererBootGraph } from './config/scripts/desktop-build/output-contracts/renderer-boot-graph.mjs'
+          if (!fs.existsSync('out/renderer/index.html')) process.exit(0)
+          for (const { file, href } of readRendererBootGraph('out/renderer').chunks) {
+            const code = fs.readFileSync(file, 'utf8')
+            const matches = [...code.matchAll(/[\u0100-\u{10ffff}]/gu)]
+            if (!matches.length) continue
+            const map = fs.existsSync(`${file}.map`)
+              ? new SourceMap(JSON.parse(fs.readFileSync(`${file}.map`, 'utf8')))
+              : null
+            console.log(`${href}: ${matches.length} character(s) above U+00FF`)
+            for (const match of matches.slice(0, 50)) {
+              const prefix = code.slice(0, match.index)
+              const line = prefix.split('\n').length - 1
+              const column = match.index - (prefix.lastIndexOf('\n') + 1)
+              const point = match[0].codePointAt(0).toString(16).toUpperCase()
+              const context = JSON.stringify(code.slice(Math.max(0, match.index - 60), match.index + 60))
+              console.log(`U+${point} ${line + 1}:${column + 1} ${JSON.stringify(map?.findEntry(line, column))} ${context}`)
+            }
+          }
+          JS

@@ -295,6 +295,7 @@ export const electronViteConfig: UserConfig = {
     },
     build: {
       manifest: true,
+      sourcemap: process.env.ARBITER_BOOT_DIAGNOSTICS === '1' ? 'hidden' : false,
       reportCompressedSize: false,
       chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
       modulePreload: { polyfill: true },

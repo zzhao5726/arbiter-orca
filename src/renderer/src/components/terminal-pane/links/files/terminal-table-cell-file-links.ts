@@ -13,7 +13,7 @@ import {
 } from '#shared/terminal/links/wrapped-terminal-link-ranges'
 
 // Why box-drawing only: an ASCII `|` is as likely a shell pipe as a table border.
-const CELL_BORDER_PATTERN = /[│┃║]/g
+const CELL_BORDER_PATTERN = /[\u2502\u2503\u2551]/g
 const MAX_WRAPPED_PATH_ROWS = 5
 
 type TableRow = {

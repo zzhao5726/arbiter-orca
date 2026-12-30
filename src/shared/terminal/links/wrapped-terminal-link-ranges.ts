@@ -33,7 +33,7 @@ export type WrappedLogicalLine = {
 
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
 const MAX_SOFT_WRAPPED_LINK_CHARS = 20_000
-const PATH_OPEN_QUOTE_PATTERN = /["'“‘]/
+const PATH_OPEN_QUOTE_PATTERN = /["'\u201C\u2018]/
 
 function translateLineWithCells(
   line: TerminalLinkBufferLine

@@ -31447,7 +31447,6 @@
       "repoNotFound": "未找到仓库：{{repoId}}",
       "remoteRepoUnsupported": "在 v1 中，临时虚拟机环境模板在本地桌面主机上运行",
       "recipeNotFound": "未找到环境模板：{{recipeId}}",
-      "recipeTrustMismatch": "环境模板 {{recipeId}} 已在 orca.yaml 中更改，运行前需重新批准。",
       "runtimeNotFound": "未知的临时虚拟机运行时：{{runtimeId}}",
       "runtimeRepoMissing": "临时虚拟机运行时没有仓库 ID：{{runtimeId}}",
       "provisionCancelled": "预配已取消",

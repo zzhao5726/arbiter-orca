@@ -29,7 +29,7 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     oldPath?: string,
-    encoding?: GitDiffEncodingOptions,
+    options?: GitDiffEncodingOptions & { stagedInSubmodule?: boolean },
     wakeWslDistro = false,
     taskFolderWorktreeId?: string
   ): Promise<GitDiffResult> {
@@ -40,7 +40,7 @@ export class RuntimeGitDiffCommands {
       target,
       () => {
         const provider = requireRuntimeGitProvider(target, {
-          diffContent: { ...encoding, maxContentBytes }
+          diffContent: { ...options, maxContentBytes }
         })
         return readFolderAwareDiff(
           this.host.getFolderDiffCatalog?.(),

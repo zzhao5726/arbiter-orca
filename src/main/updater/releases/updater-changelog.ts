@@ -3,8 +3,8 @@ import {
   getReleaseNotesUrlForVersion,
   MAIN_RELEASE_REPO,
   normalizeTagToVersion
-} from '../../../shared/updater/release-channel'
-import type { ChangelogData } from '../../../shared/updater/update-status-types'
+} from '#shared/updater/release-channel'
+import type { ChangelogData } from '#shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
 import { rejectReleaseApiToken, resolveReleaseApiToken } from './updater-release-api-token'
 

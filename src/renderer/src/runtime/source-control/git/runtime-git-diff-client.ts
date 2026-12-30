@@ -81,7 +81,13 @@ async function orTooLargeForConnection(read: Promise<GitDiffResult>): Promise<Gi
 
 export async function getRuntimeGitDiff(
   context: RuntimeGitContext,
-  args: { filePath: string; staged: boolean; compareAgainstHead?: boolean; oldPath?: string },
+  args: {
+    filePath: string
+    staged: boolean
+    stagedInSubmodule?: boolean
+    compareAgainstHead?: boolean
+    oldPath?: string
+  },
   options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
@@ -91,6 +97,7 @@ export async function getRuntimeGitDiff(
         ...localDiffTarget(context, options?.taskFolderWorktreeId),
         filePath: args.filePath,
         staged: args.staged,
+        ...(args.stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead: args.compareAgainstHead,
         ...(args.oldPath ? { oldPath: args.oldPath } : {}),
         connectionId: context.connectionId,

@@ -10,10 +10,13 @@ import {
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
 } from '../../workspaces/paths/worktree-logic'
+import { PendingRootsRefresh } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { wslHomeUnlessStopped } from '../../wsl/discovery/wsl-home-unless-stopped'
 import { getWslDiscoveryRevision } from '../../wsl/discovery/wsl-discovery-change'
 import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
 import {
+  type AllowedRootsBatch,
+  type DeferredRootsRefresh,
   getStoreAllowedRootsCache,
   readValidCachedAllowedRoots,
   storeCachedAllowedRoots
@@ -135,7 +138,11 @@ const ALLOWED_ROOT_WSL_HOME_DEADLINE_MS = 5_000
 const memberRootSubscriptions = new WeakSet<RuntimeStore>()
 
 /** Async because a root mirrored into WSL needs the distro's home, and a synchronous probe blocks main. */
-export async function getAllowedRoots(store: RuntimeStore): Promise<readonly string[]> {
+export async function getAllowedRoots(
+  store: RuntimeStore,
+  refresh?: DeferredRootsRefresh,
+  building?: AllowedRootsBatch
+): Promise<readonly string[]> {
   const cache = getStoreAllowedRootsCache(store)
   // Membership changes can preserve taskFolderRoot and bypass the normal root invalidation.
   if (cache && store.onWorktreeMetaWritten && !memberRootSubscriptions.has(store)) {
@@ -157,6 +164,33 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
   const cachedRoots = readValidCachedAllowedRoots(cache, settings, platform, cwd, wslRevision)
   if (cachedRoots) {
     return cachedRoots
+  }
+  if (refresh && settings.workspaceDir) {
+    const { batch } = refresh
+    if (batch.cached) {
+      const fallback = readValidCachedAllowedRoots(
+        cache,
+        settings,
+        platform,
+        cwd,
+        wslRevision,
+        batch.cached
+      )
+      if (fallback) {
+        return fallback
+      }
+    }
+    // A store change can supersede the first probe while a reader is queued.
+    if (refresh.homes < (cache ? 2 : 1)) {
+      refresh.homes++
+      batch.pending ??= getAllowedRoots(store, undefined, batch).finally(() => {
+        batch.pending = undefined
+        if (cache?.batch === batch) {
+          cache.batch = undefined
+        }
+      })
+      throw new PendingRootsRefresh(batch.pending)
+    }
   }
   const startRevision = cache?.revision ?? 0
 
@@ -215,7 +249,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
   }
   let uncachedWslMirror = false
   let usedDeadlineFallback = false
-  const mirroredWslHomes = new Map<string, string>()
+  const mirroredWslHomes = new Map<string, string | undefined>()
   if (settings.workspaceDir) {
     if (localRepos.length === 0) {
       const unanchoredRoot = resolveUnanchoredWorkspaceRoot(settings.workspaceDir)
@@ -225,10 +259,13 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     } else {
       const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(store, localRepos)
       const readWslHome = async (distro: string): Promise<string | null> => {
-        const home = await wslHomeUnlessStopped(distro)
-        if (home && getCachedWslHome(distro) === home) {
-          mirroredWslHomes.set(distro, home)
-        } else {
+        mirroredWslHomes.set(distro, undefined)
+        // A deferred probe already ran to its deadline. Recompute from current roots and homes.
+        const home = refresh
+          ? (getCachedWslHome(distro) ?? null)
+          : await wslHomeUnlessStopped(distro)
+        mirroredWslHomes.set(distro, home ?? undefined)
+        if (!home || getCachedWslHome(distro) !== home) {
           uncachedWslMirror = true
         }
         return home
@@ -266,16 +303,23 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     }
   }
   const frozenRoots = Object.freeze(roots)
-  if (!uncachedWslMirror && !usedDeadlineFallback) {
-    storeCachedAllowedRoots(cache, store, {
-      startRevision,
-      settings,
-      platform,
-      cwd,
-      wslRevision,
-      wslHomes: mirroredWslHomes,
-      roots: frozenRoots
-    })
+  const incomplete = uncachedWslMirror || usedDeadlineFallback
+  const fallback = building ?? refresh?.batch
+  if (!incomplete || fallback) {
+    storeCachedAllowedRoots(
+      cache,
+      store,
+      {
+        startRevision,
+        settings,
+        platform,
+        cwd,
+        wslRevision,
+        wslHomes: mirroredWslHomes,
+        roots: frozenRoots
+      },
+      incomplete ? fallback : undefined
+    )
   }
   return frozenRoots
 }

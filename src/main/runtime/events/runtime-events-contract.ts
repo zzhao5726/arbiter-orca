@@ -58,25 +58,3 @@ export type RuntimeEventsDeps = {
     'agentListChangedBotIds' | 'botChangeNotices' | 'notifyProjectBoundBotMcpScopesChanged'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_EVENTS_API = [
-  'agentList',
-  'clientEventHeard',
-  'notifyArbiterWorkspacesChanged',
-  'notifyAutomationsChanged',
-  'notifyBranchRenamed',
-  'notifyFolderWorkspaceChanged',
-  'notifyMcpServersChanged',
-  'notifyPullRequestChangedForRemoteClients',
-  'notifyRelayHostRowsChanged',
-  'notifyRelayHostsChanged',
-  'notifyReposChangedForRemoteClients',
-  'notifyWorkspaceCleanupRunFinished',
-  'notifyWorktreesChanged',
-  'notifyWorktreesChangedForRemoteClients',
-  'onWorktreeLifecycle',
-  'publishWorkspaceMetadataSet',
-  'readWindowlessMarks',
-  'workspaceChanges'
-] as const

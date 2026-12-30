@@ -1,4 +1,8 @@
+import { writeFile } from 'node:fs/promises'
+import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { AvailableUpdate } from '../lifecycle/available-update'
+import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
@@ -7,6 +11,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 /** Whether a download installs when Orca quits normally, or waits for a restart someone asked for. */
 export class QuitTimeInstall {
   private supported = false
+  private hasFinishedDownload = false
   private requiredDownloadVersion: string | undefined
   private isMacStagingHeldForTeam = false
 
@@ -48,6 +53,8 @@ export class QuitTimeInstall {
 
   acceptsDownload(version: string, obsolete: boolean): boolean {
     const { feed, teamRules } = this.updater
+    // electron-updater installs its last finished download on quit, even one Orca turns down here.
+    this.hasFinishedDownload = true
     // MacUpdater reads this flag after it emits update-downloaded, before handing the ZIP to Squirrel.
     if (feed.loadedUpdater && teamRules.defersMacStaging()) {
       this.isMacStagingHeldForTeam = true
@@ -71,6 +78,23 @@ export class QuitTimeInstall {
         this.requiredDownloadVersion !== version &&
         !teamRules.requires(version) &&
         teamRules.allows(version)
+    }
+  }
+
+  /** Tells `orca open` not to start Orca again under the installer that runs once this process exits. */
+  async recordInstallOnQuit(): Promise<void> {
+    const installsOnQuit =
+      this.supported &&
+      this.hasFinishedDownload &&
+      this.updater.feed.loadedUpdater?.autoInstallOnAppQuit === true
+    // Squirrel installs what it staged, whatever electron-updater's flag says by now.
+    if (!installsOnQuit && !isMacInstallerReady()) {
+      return
+    }
+    try {
+      await writeFile(getQuitInstallMarkerPath(getCanonicalUserDataPath()), String(process.pid))
+    } catch (error) {
+      console.warn('[updater] Could not record the install on quit:', error)
     }
   }
 }

@@ -10,7 +10,7 @@ import {
 
 type GitCommandDeps = Pick<
   RuntimeCommandsDeps,
-  'host' | 'catalog' | 'records' | 'events' | 'chatHost'
+  'host' | 'catalog' | 'records' | 'events' | 'chatHost' | 'workspaces'
 >
 type GitHost = ConstructorParameters<typeof RuntimeGitCommands>[0]
 
@@ -23,6 +23,7 @@ export function createRuntimeGitCommands(
     resolveRuntimeGitTarget: (selector, taskFolderWorktreeId) =>
       targets.resolveGitTarget(selector, taskFolderWorktreeId),
     getFolderDiffCatalog: () => host.requireStore(),
+    getRemoteFetches: () => deps.workspaces().remoteFetches,
     getRuntimeSettings: () => host.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => host.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => chatHost.structuredAgentModelCatalog(),

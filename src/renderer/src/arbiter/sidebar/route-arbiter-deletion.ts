@@ -18,7 +18,7 @@ import { showWorkspaceListChangedToast } from '@/components/sidebar/worktree-lis
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeBatchDeleteOptions } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-request'
-import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 
 type DeletionOwner = { executionHostId: ExecutionHostId; repo: Repo | undefined }
 

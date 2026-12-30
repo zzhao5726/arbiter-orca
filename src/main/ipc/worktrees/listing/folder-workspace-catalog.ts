@@ -72,7 +72,7 @@ export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): 
     isRepoOnCatalogHost(repo) && !isWslMoveRepoBlocked(repo) ? getArbiterStore() : null
   const arbiterProject = sidecar?.getSnapshot().projects[repo.id]
   const rootId = arbiterProject ? getFolderWorkspaceRootId(repo) : null
-  const ownerCount = store.getRepoRegistrations?.(repo.id).length ?? 1
+  const ownerCount = store.getRepoRegistrations(repo.id).length
   const { ids, metadata } = readFolderWorkspaceListing(store, repo, ownerCount)
   const visibleIds =
     arbiterProject?.rootWorkspaceDismissed && rootId ? ids.filter((id) => id !== rootId) : ids

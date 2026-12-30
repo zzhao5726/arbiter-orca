@@ -24,7 +24,9 @@ export async function hasLiveSessionsForWorktree(
   }
   try {
     const [listed, processes] = await Promise.all([
-      runtime.listTerminals(`id:${worktreeId}`, 10_000, { requireFreshPtyLiveness: true }),
+      runtime.parts.queries.listTerminals(`id:${worktreeId}`, 10_000, {
+        requireFreshPtyLiveness: true
+      }),
       provider.listProcesses({ worktreeId, deadlineMs: Date.now() + 5000 })
     ])
     const host = getStructuredAgentSessionHost()

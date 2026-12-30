@@ -141,10 +141,19 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       })
     },
     ...createWebGitRebaseApi(),
-    diff: async ({ staged, compareAgainstHead, oldPath, encoding, wakeWslDistro, ...target }) => {
+    diff: async ({
+      staged,
+      stagedInSubmodule,
+      compareAgainstHead,
+      oldPath,
+      encoding,
+      wakeWslDistro,
+      ...target
+    }) => {
       return callRuntimeResult<GitDiffResult>('git.diff', {
         ...(await resolveDiffTarget(target)),
         staged,
+        ...(stagedInSubmodule ? { stagedInSubmodule: true } : {}),
         compareAgainstHead,
         ...(encoding ? { encoding } : {}),
         ...(oldPath ? { oldPath } : {}),

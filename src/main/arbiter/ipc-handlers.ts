@@ -64,11 +64,11 @@ export function notifyArbiterChange(
         : []
     )
     registerWorktreeRootsForRepo(store, repo, [repo.path, ...roots])
-    runtime.invalidateResolvedWorktreeCache()
+    runtime.parts.catalog.invalidateResolvedWorktreeCache()
     notifyWorktreesChanged(null, repo.id)
-    runtime.notifyWorktreesChanged(repo.id, { invalidateGitScans: false })
+    runtime.parts.events.notifyWorktreesChanged(repo.id, { invalidateGitScans: false })
     if (worktreeId && metadata[worktreeId]) {
-      runtime.publishWorkspaceMetadataSet({
+      runtime.parts.events.workspaceChanges.publishWorkspaceMetadataSet({
         kind: 'set',
         domain: 'workspaceMetadata',
         hostId: LOCAL,
@@ -80,7 +80,7 @@ export function notifyArbiterChange(
       })
     }
   }
-  runtime.notifyArbiterWorkspacesChanged({ repoId, worktreeId })
+  runtime.parts.events.notifyArbiterWorkspacesChanged({ repoId, worktreeId })
 }
 
 function inProject<

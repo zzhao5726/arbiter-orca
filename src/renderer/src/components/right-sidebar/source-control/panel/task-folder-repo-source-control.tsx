@@ -258,7 +258,8 @@ function TaskFolderCompanion({
       'rightSidebarTab',
       'activeView',
       'activePendingCreationId',
-      'pendingWorktreeCreations'
+      'pendingWorktreeCreations',
+      'startPages'
     ],
     (state) =>
       selectRightSidebarPanelsShown(state) &&

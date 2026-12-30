@@ -100,7 +100,7 @@ export function useAddRepoServerPathFlow({
   isAddingServerPath: boolean
   setServerPath: Dispatch<SetStateAction<string>>
   resetServerPathFlow: () => void
-  handleAddServerPath: (kind: 'git' | 'folder') => Promise<void>
+  handleAddServerPath: (kind: 'git' | 'folder', typedPath?: string) => Promise<void>
 } {
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
@@ -113,13 +113,13 @@ export function useAddRepoServerPathFlow({
   }, [])
 
   const handleAddServerPath = useCallback(
-    async (kind: 'git' | 'folder'): Promise<void> => {
-      if (!serverPath.trim() || !activeRuntimeEnvironmentId) {
+    async (kind: 'git' | 'folder', input = serverPath): Promise<void> => {
+      if (!input.trim() || !activeRuntimeEnvironmentId) {
         return
       }
       const hostId = toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
       const access = getWindowsPathAccess(hostId)
-      const typedPath = withoutPastedWindowsPathWrapping(serverPath.trimStart())
+      const typedPath = withoutPastedWindowsPathWrapping(input.trimStart())
       // A WSL host refuses /mnt/<drive> up front, before a slow drvfs scan; the host re-checks by mount.
       // A path pasted from Explorer is checked and mapped as the folder picker does.
       const driveRefusal = access

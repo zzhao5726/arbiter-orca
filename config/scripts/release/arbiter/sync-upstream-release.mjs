@@ -28,7 +28,7 @@ const SYNC_LABEL_SPECS = [
   { name: LABEL_BLOCKED, color: 'b60205', description: '上游同步自动处理受阻，待人工介入' }
 ]
 const MAX_ERROR_LOG_CHARS = 10_000
-const MAX_CHECKS_FAILED_ATTEMPTS = 2
+const MAX_CHECKS_FAILED_ATTEMPTS = 10
 const ACTIVE_RUN_STATUSES = ['in_progress', 'queued', 'waiting']
 
 function encodeRefPath(refName) {

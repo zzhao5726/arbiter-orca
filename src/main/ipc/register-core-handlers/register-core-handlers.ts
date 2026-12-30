@@ -22,7 +22,6 @@ import { registerLazyGitLabHandlers } from '../source-control/lazy-gitlab-handle
 import { registerLazyLinearHandlers } from '../linear/lazy-linear-handlers'
 import { registerLazyJiraHandlers } from '../jira/lazy-jira-handlers'
 import { registerLazyCrashReportingHandlers } from '../crash-reporting/lazy-crash-reporting-handlers'
-import { registerStatsHandlers } from '../stats'
 import { registerLazyRateLimitHandlers } from '../lazy-rate-limits-handlers'
 import { registerArbiterWorkspaceHandlers } from '../../arbiter/ipc-handlers'
 import { registerRuntimeHandlers } from '../runtime'
@@ -119,7 +118,7 @@ export async function registerCoreHandlers(
       }
     })
     registerBunAotRuntimeHandlers(store)
-    registerWslDistroUnregisteredHandler()
+    registerWslDistroUnregisteredHandler(ipcMain)
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
@@ -133,7 +132,7 @@ export async function registerCoreHandlers(
     )
     registerLazyAccountAndDiagnosticIpcHandlers(rateLimits)
     registerLazyRateLimitHandlers(rateLimits, codexAccounts, () => store.getSettings())
-    registerGitHubHandlers(store, stats, runtime)
+    registerGitHubHandlers(store, stats, runtime.parts.events)
     registerLazyGitLabHandlers(store)
     registerLazySecondaryIpcHandlers(store, stats, runtime, keybindings)
     registerLazyLinearHandlers()
@@ -141,7 +140,6 @@ export async function registerCoreHandlers(
     if (crashReports) {
       registerLazyCrashReportingHandlers(crashReports)
     }
-    registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     app.once('will-quit', registerAgentCliAutoUpdate(runtime, store, ipcMain))
@@ -187,7 +185,7 @@ export async function registerCoreHandlers(
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
     registerLazyBrowserHubHandlers((hub, registrar) => {
-      hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
+      hub.setAgentBrowserBridgeRef(runtime.parts.browser.getAgentBrowserBridge())
       hub.registerBrowserHandlers(store, registrar)
     })
     registerSessionHandlers(store, runtime, ipcMain, (event: IpcMainInvokeEvent) => {
@@ -210,8 +208,8 @@ export async function registerCoreHandlers(
     })
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
-      (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
-      (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
+      (id) => runtime.parts.browser.getEmulatorBridge()?.getIosVideoStreamUrl(id),
+      (url) => runtime.parts.browser.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
       () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
       () => store.getSettings().mobileEmulatorIosClipboardSync === true,
       (stop) =>
@@ -226,16 +224,17 @@ export async function registerCoreHandlers(
     )
     registerLazyWorkspacePortHandlers(store, ipcMain)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
-      runtime.beforeEditorSave(path)
+      runtime.parts.workspaces.beforeEditorSave(path)
     )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
     registerArbiterWorkspaceHandlers(ipcMain, runtime)
     const hostsReady = registerRuntimeHostHandlers(
       store,
-      () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+      () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
       lifecycleOptions.hostInitialization,
-      (environmentId) => Boolean(runtime.remoteServerLayouts?.isPureClientOrFrozen(environmentId))
+      (environmentId) =>
+        runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
       const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
@@ -243,7 +242,10 @@ export async function registerCoreHandlers(
           import('../wsl/wsl-move-driver-wiring'),
           import('../wsl/lazy-wsl-drive-project-handlers')
         ])
-      registerWslMoveWiring(store, runtime, () => lifecycleOptions.getPairedDevices?.() ?? null)
+      registerWslMoveWiring(store, runtime, {
+        list: () => lifecycleOptions.getPairedDevices?.() ?? null,
+        settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
+      })
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
@@ -267,7 +269,7 @@ export async function registerCoreHandlers(
       const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
         await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
       return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
     }
     registerLazyAiVaultHandlers({
@@ -289,7 +291,7 @@ export async function registerCoreHandlers(
           import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
         ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         return getAgentSessionAttachmentStore()
       }

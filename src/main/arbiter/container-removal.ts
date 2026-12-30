@@ -155,7 +155,7 @@ export async function removePhysicalContainer(
     return stale
   }
   const { runtime } = ctx
-  const localProvider = runtime.getLocalProvider()
+  const localProvider = runtime.parts.host.getLocalProvider()
   if (!localProvider) {
     throw new Error('pty_provider_unavailable')
   }
@@ -163,7 +163,7 @@ export async function removePhysicalContainer(
     runtime,
     resolvedWorktreeId: worktreeId,
     localProvider,
-    onPtyStopped: runtime.onPtyStopped ?? undefined,
+    onPtyStopped: runtime.parts.host.onPtyStopped ?? undefined,
     closeStructuredSessions: true,
     requirePhysicalStop: true
   })

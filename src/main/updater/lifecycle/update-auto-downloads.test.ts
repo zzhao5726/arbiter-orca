@@ -20,6 +20,9 @@ const { dl, bus, m, N } = await vi.hoisted(async () => {
 vi.mock('electron', () => m[0])
 vi.mock('../../bun-runtime/bun-aot-runtime-lifecycle', () => m[1])
 vi.mock('../linux-package/linux-update-package-type', () => m[2])
+vi.mock('../mac-install/mac-adhoc-self-updater', () => ({
+  isMacAdhocSelfUpdateMode: async () => false
+}))
 vi.mock('../mac-install/shipit-leftover-recovery', () => ({ prepareThisProcessShipItStaging: N }))
 vi.mock('../mac-install/updater-mac-install', () => m[3])
 vi.mock('./electron-updater-proxy-session', () => ({ prepareElectronUpdaterProxySession: vi.fn() }))
@@ -43,7 +46,10 @@ const autoAvail = (v = '1.6.0') => ({ ...avail(v), automaticDownload: true })
 const dlOut: Out = (trigger, result, reason) => ({ stage: 'download', trigger, result, reason })
 const bgOut = (r: O['result'], w: O['reason']) => dlOut('background', r, w)
 const [ok, fail] = [() => Promise.resolve<string[]>([]), () => Promise.reject(new Error('reset'))]
-const [flush, run] = [() => Promise.resolve().then(() => {}), (...a: unknown[]) => a.length]
+const flush = async () => {
+  await vi.advanceTimersByTimeAsync(0)
+}
+const run = (...a: unknown[]) => a.length
 const [never, st] = [() => new Promise<string[]>(() => {}), () => u!.status.current]
 const [adv, man] = [(ms: number) => vi.advanceTimersByTime(ms), () => u!.downloads.download(false)]
 const [rev, tc] = [() => u!.downloads.revealSuppressedOffer(), () => vi.getTimerCount()]
@@ -114,6 +120,7 @@ it('handles background completion, macOS Squirrel errors, retries, and manual/no
   const mOpt = { getAutomaticUpdateMode: () => mode }
   makeDefer(never, mOpt)
   const [before, mid] = [(offer(), st().state), ((mode = 'notify'), rev(), st().state)]
+  await flush()
   await drop('network reset')
   eq([before, mid, st()], ['downloading', 'downloading', avail()])
   await ((mode = 'auto'), make(fail, mOpt), step())
@@ -122,20 +129,26 @@ it('handles background completion, macOS Squirrel errors, retries, and manual/no
 it('enforces stall watchdog on duplicate/late progress and resets on differential-to-full fallback', async () => {
   const [stalled, m4] = [bgOut('failed', 'download_stalled'), STALL - 60_000]
   makeDefer(never)
-  const mid = (run(offer(), adv(m4), prog(1024, 1024, 25), adv(m4)), st().state)
+  await step()
+  const mid = (run(adv(m4), prog(1024, 1024, 25), adv(m4)), st().state)
   run(prog(0, 1024, 25), adv(60_000))
   eq([mid, tokens[0]?.cancelled, st(), outcomes], ['downloading', true, autoAvail(), [stalled]])
   const late = (prog(512, 1536, 40), st())
   await drop()
-  run(offer(), adv(STALL), eq([late, st()], [autoAvail(), avail()]))
-  run(make(never), offer(), prog(80 * MIB, 80 * MIB, 80), adv(m4), prog(0, 2 * MIB, 2))
+  await step()
+  run(adv(STALL), eq([late, st()], [autoAvail(), avail()]))
+  make(never)
+  await step()
+  run(prog(80 * MIB, 80 * MIB, 80), adv(m4), prog(0, 2 * MIB, 2))
   const kept = st()
   run(prog(0, 0, 0), adv(60_000))
   eq(
     [kept, tokens[0]?.cancelled, st(), outcomes],
     [{ ...d0, percent: 80, automaticDownload: true }, true, autoAvail(), [stalled]]
   )
-  run(make(never), offer(), prog(80 * MIB, 80 * MIB, 80), adv(60_000), prog(0, 0, 0))
+  make(never)
+  await step()
+  run(prog(80 * MIB, 80 * MIB, 80), adv(60_000), prog(0, 0, 0))
   ;[1, 2, 3, 4, 5, 6].map((i) => run(adv(60_000), prog(2 * MIB, i * 2 * MIB, i * 2)))
   eq([tokens[0]?.cancelled, st()], [false, { ...d0, percent: 12, automaticDownload: true }])
   run(adv(m4), prog(0, 12 * MIB, 12), adv(60_000))
@@ -143,11 +156,13 @@ it('enforces stall watchdog on duplicate/late progress and resets on differentia
 })
 it.each(['after-retry', 'before-retry'] as const)('manual Retry watchdog (%s)', async (order) => {
   makeDefer(never)
-  run(offer(), adv(STALL), eq([tokens[0]?.cancelled, st().state], [true, 'available']))
+  await step()
+  run(adv(STALL), eq([tokens[0]?.cancelled, st().state], [true, 'available']))
   const after = () => run(man(), eq([st().state, n(dl)], ['downloading', 1]), prog(512, 512, 50))
   run(order === 'after-retry' && run(after(), match(st(), d0)))
   await drop()
   run(order === 'before-retry' && run(man(), eq(tc(), 1)))
+  await flush()
   run(eq(n(dl), 2), match(st(), d0), adv(STALL))
   const got = [tokens[1]?.cancelled, st().state, tc(), outcomes.at(-1)]
   eq(got, [true, 'error', 0, dlOut('manual', 'failed', 'download_stalled')])
@@ -155,22 +170,27 @@ it.each(['after-retry', 'before-retry'] as const)('manual Retry watchdog (%s)', 
 it('keeps zero waiters across 10 expired retries, policy withdrawal, and Linux manual-install finish', async () => {
   const p = makeDefer(ok)
   const [thenSpy, catchSpy] = [vi.spyOn(p, 'then'), vi.spyOn(p, 'catch')]
-  run(offer(), adv(STALL), eq([n(thenSpy), n(catchSpy), st().state], [1, 0, 'available']))
+  await step()
+  run(adv(STALL), eq([n(thenSpy), n(catchSpy), st().state], [1, 0, 'available']))
   const ok0 = ['downloading', 'error', 0]
   Array.from({ length: 10 }, () => eq([(man(), st().state), (adv(STALL), st().state), tc()], ok0))
   await (eq([n(dl), n(thenSpy), n(catchSpy)], [1, 1, 0]), drop('late cancel'))
-  eq([n(dl), (man(), n(dl))], [1, 2])
+  eq(n(dl), 1)
+  man()
+  await flush()
+  eq(n(dl), 2)
   let disabled = false
   const pol = { disableUpdates: true, orgIds: ['org-1'] }
   const polErr = { state: 'error', messageCode: 'teamUpdatePolicy' }
   makeDefer(never, { getTeamUpdatePolicy: () => (disabled ? pol : undefined) })
   const start = (offer(), st().state)
+  await flush()
   run((disabled = true), u!.monitors.applyTeamPolicyChange(pol), match(st(), polErr))
   await (adv(STALL + 1000), drop('aborted'))
   run(prog(512, 512, 50), match(st(), polErr), eq([start, outcomes.length], ['downloading', 0]))
   run((disabled = false), dl.mockResolvedValueOnce([]), offer('1.7.0'))
   match(st(), { state: 'downloading', version: '1.7.0' })
-  await (make(ok), u!.available.offer('1.6.0'), u!.status.send(avail()), man(), Promise.resolve())
+  await (make(ok), u!.available.offer('1.6.0'), u!.status.send(avail()), man(), flush())
   const active = () => u!.downloads.hasActiveDownloadAttempt()
   eq([active(), tc()], [true, 1])
   const r1 = { kind: 'linux-package-install', packageType: 'deb' } as const

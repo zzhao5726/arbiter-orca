@@ -34,6 +34,10 @@ const REQUIRED_MARKERS = [
   },
   {
     file: 'src/main/updater/lifecycle/update-downloads.ts',
+    markers: ['await transferUpdate']
+  },
+  {
+    file: 'src/main/updater/lifecycle/update-download-transfer.ts',
     markers: ['stagedMacAdhocUpdate', 'downloadAndStageMacAdhocUpdate']
   },
   {

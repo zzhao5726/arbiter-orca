@@ -1,6 +1,4 @@
 import { app } from 'electron'
-import { rm } from '../../filesystem/asar-transparent-fs'
-import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import type {
   ChangelogData,
   UpdateCheckOptions,
@@ -16,18 +14,11 @@ import type { MacStagingWatch } from '../install/mac-staging-watch'
 import type { QuitTimeInstall } from '../install/quit-time-install'
 import type { RequiredTeamRestart } from '../install/required-team-restart'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
-import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
-import {
-  downloadAndStageMacAdhocUpdate,
-  isMacAdhocSelfUpdateMode
-} from '../mac-install/mac-adhoc-self-updater'
-import { getReleaseDownloadUrl } from '../releases/updater-release-readiness'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 import type { UpdateFeed } from '../releases/update-feed'
 import { isPerfPrereleaseTag } from '../releases/updater-prerelease-feed'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { AvailableUpdate } from './available-update'
-import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateStatusPublisher } from './update-status-publisher'
 import type { UpdaterSettings } from './updater-settings'
@@ -38,6 +29,7 @@ import {
   recordDownloadOutcome,
   type ActiveDownload
 } from './update-download-attempt'
+import { transferUpdate } from './update-download-transfer'
 import {
   AUTO_DOWNLOAD_STALL_TIMEOUT_MS,
   AUTO_UPDATE_RETRY_INTERVAL_MS,
@@ -507,69 +499,21 @@ export class UpdateDownloads {
     if (!this.isAttemptActive(attempt)) {
       return
     }
-    if (teamRules.hold(attempt.version)) {
-      this.clearActiveDownload(attempt)
-      available.endDownload()
-      return
-    }
-    const { version } = attempt
     this.activeNativeDownload = attempt
-    void prestageBunAotRuntimeForUpdate(version)
     try {
-      const useAdhocUpdate = !attempt.localBuild && (await isMacAdhocSelfUpdateMode())
-      if (!this.isAttemptActive(attempt)) {
-        return
-      }
-      if (useAdhocUpdate) {
-        const staged = await downloadAndStageMacAdhocUpdate({
-          feedUrl: feed.pinnedReleaseFeedUrl ?? getReleaseDownloadUrl(`v${version}`),
-          version,
-          onProgress: (percent) => {
-            if (this.isAttemptActive(attempt)) {
-              this.publishProgress({ state: 'downloading', percent, version })
-            }
-          }
-        })
-        if (
-          !this.isAttemptActive(attempt) ||
-          teamRules.hold(version) ||
-          available.version !== version
-        ) {
-          void rm(staged.updateDir, { recursive: true, force: true }).catch(() => {})
-          if (this.isAttemptActive(attempt)) {
-            this.clearActiveDownload(attempt)
-            available.endDownload()
-          }
-          return
-        }
-        available.endDownload()
-        available.stagedMacAdhocUpdate = staged
-        this.publishProgress({
-          state: 'downloaded',
-          version,
-          releaseUrl: available.releaseUrl ?? undefined
-        })
-        return
-      }
-
-      // Squirrel stages on download completion unless staging is deferred to install.
-      if (!this.updater.quitTimeInstall.isMacStagingDeferred()) {
-        await prepareThisProcessShipItStaging()
-        if (!this.isAttemptActive(attempt)) {
-          return
-        }
-        if (teamRules.hold(version)) {
+      await transferUpdate({
+        attempt,
+        feed,
+        available,
+        teamRules,
+        quitTimeInstall: this.updater.quitTimeInstall,
+        isActive: () => this.isAttemptActive(attempt),
+        endAttempt: () => {
           this.clearActiveDownload(attempt)
           available.endDownload()
-          return
-        }
-      }
-      prepareElectronUpdaterProxySession()
-      const updater = feed.autoUpdater()
-      const downloadPromise = attempt.token
-        ? updater.downloadUpdate(attempt.token)
-        : updater.downloadUpdate()
-      await downloadPromise
+        },
+        publishProgress: (status) => this.publishProgress(status)
+      })
     } catch (err) {
       if (this.isAttemptActive(attempt)) {
         this.settleDownloadError(attempt, err)

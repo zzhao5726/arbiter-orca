@@ -8,8 +8,11 @@ export class AvailableUpdate {
   stagedMacAdhocUpdate: StagedMacAdhocUpdate | null = null
   private offeredVersion: string | null = null
   private offeredReleaseUrl: string | null = null
+  private offeredByRoutineFeed = false
+  private currentOfferGeneration = 0
   private automaticOfferVersion: string | null = null
   private automaticDownloadVersion: string | null = null
+  private missingArtifactVersion: string | null = null
   private downloadInFlight = false
 
   constructor(private readonly feed: UpdateFeed) {}
@@ -22,15 +25,31 @@ export class AvailableUpdate {
     return this.offeredReleaseUrl
   }
 
+  get isRoutineOffer(): boolean {
+    return this.offeredByRoutineFeed
+  }
+
+  get offerGeneration(): number {
+    return this.currentOfferGeneration
+  }
+
   /** Guards duplicate download calls before status changes to downloading. */
   get isDownloadInFlight(): boolean {
     return this.downloadInFlight
   }
 
+  get needsRecheckOnRetry(): boolean {
+    return this.offeredVersion !== null && this.missingArtifactVersion === this.offeredVersion
+  }
+
   offer(version: string): void {
     this.stagedMacAdhocUpdate = null
+    this.currentOfferGeneration += 1
     this.offeredVersion = version
     this.offeredReleaseUrl = null
+    // A failed pinned download restores the routine feed but keeps its offer.
+    this.offeredByRoutineFeed = this.feed.isRoutine
+    this.missingArtifactVersion = null
   }
 
   setReleaseUrl(url: string): void {
@@ -48,11 +67,20 @@ export class AvailableUpdate {
 
   beginDownload(version: string, automatic: boolean): void {
     this.automaticDownloadVersion = automatic ? version : null
+    this.missingArtifactVersion = null
     this.downloadInFlight = true
+  }
+
+  markMissingArtifact(): void {
+    this.missingArtifactVersion = this.offeredByRoutineFeed ? this.offeredVersion : null
   }
 
   endDownload(): void {
     this.downloadInFlight = false
+  }
+
+  clearAutomaticDownload(): void {
+    this.automaticDownloadVersion = null
   }
 
   isAutomaticDownload(version: string | undefined): boolean {
@@ -61,10 +89,14 @@ export class AvailableUpdate {
 
   clear(): void {
     this.stagedMacAdhocUpdate = null
+    this.currentOfferGeneration += 1
     this.offeredVersion = null
     this.offeredReleaseUrl = null
+    this.offeredByRoutineFeed = false
     this.automaticOfferVersion = null
     this.automaticDownloadVersion = null
+    this.missingArtifactVersion = null
+    this.downloadInFlight = false
   }
 
   isInstallable(): boolean {

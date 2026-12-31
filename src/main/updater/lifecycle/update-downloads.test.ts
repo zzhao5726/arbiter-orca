@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
+import { MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import type * as LinuxUpdatePackageType from '../linux-package/linux-update-package-type'
 import { UpdaterSetup } from './updater-setup'
@@ -87,7 +88,7 @@ const originalPlatform = process.platform
 let updater: UpdaterSetup
 
 const releaseUrl = (version: string): string =>
-  `https://github.com/stablyai/orca/releases/download/v${version}`
+  `https://github.com/${MAIN_RELEASE_REPO}/releases/download/v${version}`
 
 // electron-updater's own text for a missing file; it carries no error code.
 const missingFile = (version: string): string =>

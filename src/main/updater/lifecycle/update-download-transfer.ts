@@ -1,4 +1,4 @@
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import { rm } from '../../filesystem/asar-transparent-fs'
 import type { QuitTimeInstall } from '../install/quit-time-install'

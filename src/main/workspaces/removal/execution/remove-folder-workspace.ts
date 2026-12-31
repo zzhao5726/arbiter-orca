@@ -109,8 +109,10 @@ export async function removeFolderWorkspace(
   }
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
+      taskFolderRoot: existingMeta.taskFolderRoot,
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
+      worktreeId: args.worktreeId,
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force
     })
@@ -165,6 +167,7 @@ export async function removeFolderWorkspace(
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        worktreeId: args.worktreeId,
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
         force: args.force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,

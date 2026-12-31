@@ -46,7 +46,9 @@ const autoAvail = (v = '1.6.0') => ({ ...avail(v), automaticDownload: true })
 const dlOut: Out = (trigger, result, reason) => ({ stage: 'download', trigger, result, reason })
 const bgOut = (r: O['result'], w: O['reason']) => dlOut('background', r, w)
 const [ok, fail] = [() => Promise.resolve<string[]>([]), () => Promise.reject(new Error('reset'))]
-const flush = () => vi.advanceTimersByTimeAsync(0)
+const flush = async () => {
+  await vi.advanceTimersByTimeAsync(0)
+}
 const run = (...a: unknown[]) => a.length
 const [never, st] = [() => new Promise<string[]>(() => {}), () => u!.status.current]
 const [adv, man] = [(ms: number) => vi.advanceTimersByTime(ms), () => u!.downloads.download(false)]

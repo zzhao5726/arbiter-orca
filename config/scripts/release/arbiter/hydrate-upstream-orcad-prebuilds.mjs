@@ -20,6 +20,8 @@ import {
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import {
   ORCAD_NODE_PTY_DIR,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SLOT_FILE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_FILENAME,
@@ -31,7 +33,8 @@ import {
   ORCAD_WORKTREE_COW_CLONE_FILENAME,
   ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
   isOrcadExecutableArtifact,
-  orcadNodePtySlotFiles
+  orcadNodePtySlotFiles,
+  orcadTargetShipsProcessQuery
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   COMPAT_SLOT_ADDONS,
@@ -147,6 +150,12 @@ function hydrateFromTargetsDir(targetsDir, workRoot) {
       files[ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] = sha256Of(dst)
     }
 
+    if (orcadTargetShipsProcessQuery(slot)) {
+      const src = join(slotSrcDir, ...ORCAD_PROCESS_QUERY_FILENAME.split('/'))
+      const dst = join(slotDstDir, ...ORCAD_PROCESS_QUERY_SLOT_FILE.split('/'))
+      copyArtifact(src, dst, true)
+      files[ORCAD_PROCESS_QUERY_SLOT_FILE] = sha256Of(dst)
+    }
     if (isCompatSlot(slot)) {
       for (const [slotFile, shippedRel] of Object.entries(COMPAT_SLOT_ADDONS)) {
         const src = join(slotSrcDir, ...shippedRel.split('/'))

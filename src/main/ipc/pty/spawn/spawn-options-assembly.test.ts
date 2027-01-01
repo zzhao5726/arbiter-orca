@@ -229,6 +229,7 @@ describe('Windows launch env in WSL terminals', () => {
 
     const inputs = new TerminalSpawnInputs(
       {
+        store: null,
         getWorkspaceSession: () => null,
         getAuthoritativeWindowId: () => null,
         getGroupGridSizes: () => ({}),

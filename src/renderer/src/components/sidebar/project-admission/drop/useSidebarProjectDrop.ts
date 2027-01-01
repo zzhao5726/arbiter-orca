@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useShallow } from '@/store/shallow'
-import { hasNativeFileDragTypes } from '../../../../../../shared/file-import/native-file-drop'
+import { hasNativeFileDragTypes } from '#shared/file-import/native-file-drop'
 import {
   createOsFileDropSequence,
   useOsFileDropOwner
@@ -26,9 +26,9 @@ import { addOnThisComputerLabel } from '@/lib/workspace/creation/wsl-host-window
 import type { AppState } from '@/store/types'
 import { resolveWslMappedDrivePath } from '../host-selection/wsl-mapped-drive-path'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { isWslHostsSettingOn } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { tryImportArbiterRootPath } from '@/arbiter/store/use-arbiter-workspace-store'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
@@ -40,7 +40,7 @@ function getWslDropHosts(state: Pick<AppState, 'runtimeEnvironments' | 'settings
 }
 
 /** Routes a drop; a drive mapped to a host's distro share goes to that host, any other as before. */
-export async function routeDroppedPath(path: string): Promise<SidebarProjectDropRoute> {
+async function routeDroppedPath(path: string): Promise<SidebarProjectDropRoute> {
   const sharePath =
     getWslDropHosts(useAppStore.getState()).length > 0
       ? await resolveWslMappedDrivePath(path)

@@ -6,15 +6,12 @@ import {
 import { joinGitFilePath } from '@/lib/path'
 import { resolveEditorDiffPaths } from '../../loading/useEditorPanelDiffContentLoader'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type {
-  GitBranchChangeEntry,
-  GitDiffResult
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
+import type { GitBranchChangeEntry, GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import { withDiffSectionLoadTimeout } from './combined-diff-section-load-timeout'
-import type { GitDiffEncodingOptions } from '../../../../../../shared/git/diff/git-diff-encoding'
+import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 
 export function fetchCombinedDiffSection({
   branchCompare,

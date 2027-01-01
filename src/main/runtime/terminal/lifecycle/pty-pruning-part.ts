@@ -131,6 +131,7 @@ export class PtyPruningPart implements PtyPruning {
     usageLimits.antigravityPaneMoves.forget(ptyId)
     tabs.pairedRendererTerminals.setOwned(ptyId, false)
     records.terminalIdentity.removePty(ptyId)
+    ptyHost.ptyController?.forgetRendererSerializer?.(ptyId)
     if (processDeathCertified && pty) {
       ptyHost.workspacePtyExits.emit(pty.worktreeId)
     }

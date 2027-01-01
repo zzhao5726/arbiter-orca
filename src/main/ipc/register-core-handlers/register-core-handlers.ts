@@ -51,7 +51,8 @@ import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
 import { isTrustedBrowserRenderer } from '../browser/browser-renderer-trust'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
-import { isFullTrustUIRendererMainFrame, registerUIHandlers } from '../ui'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame, registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
 import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
 import { scheduleProfileRelaunch } from '../profiles/orca-profile-relaunch'
@@ -142,7 +143,20 @@ export async function registerCoreHandlers({
         }
       }
     })
-    registerBunAotRuntimeHandlers(store)
+    registerBunAotRuntimeHandlers(
+      store,
+      {
+        handle(channel, handler) {
+          ipcMain.handle(channel, (event) => {
+            if (!isFullTrustUIRenderer(event.sender)) {
+              throw new Error('Unauthorized renderer')
+            }
+            return handler(event)
+          })
+        }
+      },
+      sendToAllFullWindows
+    )
     registerWslDistroUnregisteredHandler(ipcMain)
     registerLazyRareIpcHandlers(store)
     registerLazySetupIpcHandlers(store, codexAccounts, keybindings)
@@ -192,6 +206,11 @@ export async function registerCoreHandlers({
     }
     if (pluginService || lifecycleOptions.ensurePluginsInitialized) {
       registerLazyPluginHandlers({
+        ipc: ipcMain,
+        getUserDataPath: () => app.getPath('userData'),
+        getAppVersion: () => app.getVersion(),
+        loadFrameHost: () =>
+          import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'),
         store,
         getPluginService: resolvePluginService,
         isPluginInitializationInFlight: lifecycleOptions.isPluginInitializationInFlight,
@@ -290,18 +309,9 @@ export async function registerCoreHandlers({
       registerNonWindowsWslIpcStubs()
     }
     installProjectRuntimeGitRouter(store)
-    registerLazyEphemeralVmHandlers(store, async () => {
-      const existing = resolvePluginService()
-      if (existing) {
-        return existing
-      }
-      if (
-        store.getSettings().pluginSystemEnabled === true &&
-        lifecycleOptions.ensurePluginsInitialized
-      ) {
-        return (await lifecycleOptions.ensurePluginsInitialized()) ?? undefined
-      }
-      return undefined
+    registerLazyEphemeralVmHandlers(store, ipcMain, {
+      getPluginService: resolvePluginService,
+      ensurePluginsInitialized: lifecycleOptions.ensurePluginsInitialized
     })
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
     const ensureStructuredSessionOwnership = async () => {

@@ -2,6 +2,10 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffIdentitySource } from '@/store/slices/editor/file-ids/editor-file-ids'
+import {
+  buildPullRequestDiffTabKey,
+  resolvePullRequestDiffSourceContext
+} from '@/store/slices/editor/git/pull-request-diff-identity'
 import { useAppStore } from '@/store/index'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
@@ -26,21 +30,20 @@ import {
   isWslDistroNotRunningRefusal,
   wslBridgeOfflineRefusal,
   wslNotRunningRefusalDistro
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import {
-  getGitDiffEncodingOptions,
-  gitDiffEncodingKey
-} from '../../../../../shared/git/diff/git-diff-encoding'
-import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import { getGitDiffEncodingOptions, gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
+import { findTaskFolderGitMemberForPath } from '#shared/project/task-folder/task-folder-git-member-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { joinGitFilePath } from '@/lib/path'
 import {
   observeExternalReadError as noteExtErr,
   observeExternalReadSuccess as noteExtOk
 } from './editor-external-read-telemetry'
+import { loadPullRequestEditorDiffContent } from './pull-request-diff-content-loader'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -96,8 +99,124 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
+  const pullRequest =
+    file.diffSource === 'pull-request' && file.pullRequestDiff
+      ? `${buildPullRequestDiffTabKey(file.pullRequestDiff)}::${file.pullRequestDiff.fileStatus}::${file.pullRequestDiff.oldPath ?? file.branchOldPath ?? ''}::${file.pullRequestDiff.isBinary ? 'binary' : 'text'}`
+      : ''
   const source = diffIdentitySource(file.diffSource, file.stagedInSubmodule)
-  return `${connectionId ?? ''}::${file.worktreeId}::${source ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  return `${connectionId ?? ''}::${file.worktreeId}::${source ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}::${pullRequest}`
+}
+
+function buildDiffContentRead({
+  file,
+  effectiveDiffSource,
+  compareAgainstHead,
+  wake,
+  encoding,
+  encodingKey
+}: {
+  file: OpenFile
+  effectiveDiffSource: OpenFile['diffSource']
+  compareAgainstHead: boolean
+  wake: { wakeWslDistro?: boolean } | undefined
+  encoding: ReturnType<typeof getGitDiffEncodingOptions>
+  encodingKey: string
+}): { key: string; start: () => Promise<DiffContent> } {
+  const keySuffix = `${wake ? '::wake' : ''}::${encodingKey}`
+  if (effectiveDiffSource === 'pull-request') {
+    const resolvedSource = file.pullRequestDiff
+      ? resolvePullRequestDiffSourceContext({
+          pullRequest: file.pullRequestDiff,
+          owner: file,
+          repos:
+            file.pullRequestDiff.sourceContext == null ? useAppStore.getState().repos : undefined
+        })
+      : undefined
+    const scopedFile =
+      file.pullRequestDiff && resolvedSource !== file.pullRequestDiff.sourceContext
+        ? { ...file, pullRequestDiff: { ...file.pullRequestDiff, sourceContext: resolvedSource } }
+        : file
+    const ownerScope =
+      resolvedSource?.hostId ??
+      file.operationProvenance?.generation.route.executionHostId ??
+      (file.externalSshTargetId
+        ? toSshExecutionHostId(file.externalSshTargetId)
+        : file.runtimeEnvironmentId) ??
+      undefined
+    return {
+      key: `${inFlightDiffKey({ ...scopedFile, diffSource: effectiveDiffSource }, ownerScope, false)}${keySuffix}`,
+      start: () => loadPullRequestEditorDiffContent(scopedFile, wake)
+    }
+  }
+  const worktreePath = file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
+  const state = useAppStore.getState()
+  const { connectionId, target: fileTarget } = getEditorFileReadContext(state, file, worktreePath)
+  const { context, filePath, oldPath, taskFolderWorktreeId } = resolveEditorDiffPaths(
+    { target: fileTarget, worktreeId: file.worktreeId, worktreePath, connectionId },
+    file.filePath,
+    file.relativePath,
+    file.branchOldPath
+  )
+  const gitScope = getRuntimeGitScope(fileTarget, connectionId)
+  const readOptions = {
+    ...wake,
+    encoding,
+    ...(taskFolderWorktreeId ? { taskFolderWorktreeId } : {})
+  }
+  const key = `${inFlightDiffKey(
+    { ...file, diffSource: effectiveDiffSource },
+    gitScope ?? undefined,
+    compareAgainstHead
+  )}${keySuffix}`
+  const start = (): Promise<DiffContent> => {
+    if (effectiveDiffSource === 'commit') {
+      const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
+      return commitCompare
+        ? getRuntimeGitCommitDiff(
+            context,
+            {
+              commitOid: commitCompare.commitOid,
+              parentOid: commitCompare.parentOid,
+              filePath,
+              oldPath
+            },
+            readOptions
+          )
+        : Promise.reject(new Error('Missing commit comparison for diff tab.'))
+    }
+    const branchCompare =
+      file.branchCompare?.baseOid && file.branchCompare.headOid && file.branchCompare.mergeBase
+        ? file.branchCompare
+        : null
+    if (effectiveDiffSource === 'branch' && branchCompare) {
+      return getRuntimeGitBranchDiff(
+        context,
+        {
+          compare: {
+            baseRef: branchCompare.baseRef,
+            baseOid: branchCompare.baseOid!,
+            headOid: branchCompare.headOid!,
+            mergeBase: branchCompare.mergeBase!
+          },
+          filePath,
+          oldPath
+        },
+        readOptions
+      )
+    }
+    return getRuntimeGitDiff(
+      context,
+      {
+        filePath,
+        staged: effectiveDiffSource === 'staged',
+        stagedInSubmodule: effectiveDiffSource === 'staged' ? file.stagedInSubmodule : undefined,
+        compareAgainstHead,
+        ...(!compareAgainstHead && oldPath ? { oldPath } : {})
+      },
+      readOptions
+    )
+  }
+  return { key, start }
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -133,45 +252,19 @@ export function useEditorPanelDiffContentLoader({
       await runWithFinally(
         async () => {
           try {
-            const worktreePath = file.filePath.slice(
-              0,
-              file.filePath.length - file.relativePath.length - 1
-            )
-            const branchCompare =
-              file.branchCompare?.baseOid &&
-              file.branchCompare.headOid &&
-              file.branchCompare.mergeBase
-                ? file.branchCompare
-                : null
-            const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
-            const state = useAppStore.getState()
-            const { connectionId, target: fileTarget } = getEditorFileReadContext(
-              state,
-              file,
-              worktreePath
-            )
-            const { context, filePath, oldPath, taskFolderWorktreeId } = resolveEditorDiffPaths(
-              { target: fileTarget, worktreeId: file.worktreeId, worktreePath, connectionId },
-              file.filePath,
-              file.relativePath,
-              file.branchOldPath
-            )
-            const gitScope = getRuntimeGitScope(fileTarget, connectionId)
             const effectiveDiffSource: typeof file.diffSource =
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
             const wake = options?.wakeWslDistro ? { wakeWslDistro: true } : undefined
-            const readOptions = {
-              ...wake,
-              encoding,
-              ...(taskFolderWorktreeId ? { taskFolderWorktreeId } : {})
-            }
             // A background reload must not join (and inherit the refusal of) a wake, or vice versa.
-            const key = `${inFlightDiffKey(
-              { ...file, diffSource: effectiveDiffSource },
-              gitScope ?? undefined,
-              compareAgainstHead
-            )}${wake ? '::wake' : ''}::${encodingKey}`
+            const { key, start } = buildDiffContentRead({
+              file,
+              effectiveDiffSource,
+              compareAgainstHead,
+              wake,
+              encoding,
+              encodingKey
+            })
             const registeredRead = inFlightDiffReads.get(key)
             if (
               options?.force &&
@@ -183,47 +276,7 @@ export function useEditorPanelDiffContentLoader({
             }
             let pending = inFlightDiffReads.get(key)
             if (!pending) {
-              const promise: Promise<DiffContent> =
-                effectiveDiffSource === 'commit'
-                  ? commitCompare
-                    ? getRuntimeGitCommitDiff(
-                        context,
-                        {
-                          commitOid: commitCompare.commitOid,
-                          parentOid: commitCompare.parentOid,
-                          filePath,
-                          oldPath
-                        },
-                        readOptions
-                      )
-                    : Promise.reject(new Error('Missing commit comparison for diff tab.'))
-                  : effectiveDiffSource === 'branch' && branchCompare
-                    ? getRuntimeGitBranchDiff(
-                        context,
-                        {
-                          compare: {
-                            baseRef: branchCompare.baseRef,
-                            baseOid: branchCompare.baseOid!,
-                            headOid: branchCompare.headOid!,
-                            mergeBase: branchCompare.mergeBase!
-                          },
-                          filePath,
-                          oldPath
-                        },
-                        readOptions
-                      )
-                    : getRuntimeGitDiff(
-                        context,
-                        {
-                          filePath,
-                          staged: effectiveDiffSource === 'staged',
-                          stagedInSubmodule:
-                            effectiveDiffSource === 'staged' ? file.stagedInSubmodule : undefined,
-                          compareAgainstHead,
-                          ...(!compareAgainstHead && oldPath ? { oldPath } : {})
-                        },
-                        readOptions
-                      )
+              const promise = start()
               pending = { externalEventGeneration: options?.externalEventGeneration, promise }
               inFlightDiffReads.set(key, pending)
               queueMicrotask(() => {

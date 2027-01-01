@@ -13,7 +13,7 @@ const AGENT_HOOK_RUNTIME_ENV_KEYS = [
   'ORCA_AGENT_HOOK_ENDPOINT'
 ] as const
 
-export type TerminalSpawnInputsHost = {
+type TerminalSpawnInputsHost = {
   store: ArbiterTerminalStore | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   getAuthoritativeWindowId(): number | null
